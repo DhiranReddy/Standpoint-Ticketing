@@ -1,14 +1,12 @@
 "use client";
-/* eslint-disable react-hooks/immutability -- three.js cameras and lights are changed in place every frame */
+/* eslint-disable react-hooks/immutability -- three.js cameras and uniforms are changed in place every frame */
 
 import { Canvas, useFrame, useThree, type ThreeEvent } from "@react-three/fiber";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Suspense, use, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
-import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
-import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
-import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+import { loadBake, type Bake } from "@/lib/bake";
+import { hallFragment, hallVertex, seatFragment, seatVertex } from "@/lib/shaders";
 import { EYE_HEIGHT, type Hall, type Seat } from "@/lib/venue";
-import { filmFragment, filmVertex } from "./film";
 
 type Props = {
   hall: Hall;
@@ -16,318 +14,401 @@ type Props = {
   sold: Set<string>;
   picked: string[];
   seated: Seat | null;
+  /** A part of the hall to look at closely before choosing a seat. */
+  near: Seat | null;
+  /** Pixels on the right covered by the ticket, so the hall can centre itself in what's left. */
+  covered: number;
   onSeat: (seat: Seat) => void;
+  onNear: (seat: Seat) => void;
 };
 
-const FREE = new THREE.Color("#d9dce1");
-const TAKEN = new THREE.Color("#30343b");
-const MINE = new THREE.Color("#0070f3");
-const HOVER = new THREE.Color("#7ab8ff");
-const FLIGHT_SECONDS = 1.5;
-
+const FLIGHT_SECONDS = 1.7;
+/** Below this width in pixels a seat is too small to tap, so the first tap moves closer. */
+const TAPPABLE = 26;
 const reducedMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-const part = (w: number, h: number, d: number, x: number, y: number, z: number, tilt = 0) =>
-  new RoundedBoxGeometry(w, h, d, 2, 0.05).rotateX(tilt).translate(x, y, z);
 
-/** One seat, 1 unit wide; instances scale it to the real width. */
-const seatGeometry = () =>
-  mergeGeometries([
-    part(0.8, 0.16, 0.5, 0, 0.42, 0),
-    part(0.8, 0.66, 0.13, 0, 0.76, 0.29, 0.16),
-    part(0.1, 0.1, 0.46, -0.45, 0.6, 0.02),
-    part(0.1, 0.1, 0.46, 0.45, 0.6, 0.02),
-    part(0.7, 0.34, 0.3, 0, 0.17, 0.08),
-  ]);
+/** Light levels every material shares. */
+const shared = { house: { value: 1 }, film: { value: new THREE.Color(0.5, 0.35, 0.3) } };
 
-const personGeometry = () =>
-  mergeGeometries([
-    new THREE.SphereGeometry(0.105, 12, 10).scale(1, 1.2, 1.05).translate(0, 1.17, 0.12),
-    new THREE.CapsuleGeometry(0.17, 0.3, 4, 10).scale(1.1, 1, 0.7).translate(0, 0.76, 0.14),
-  ]);
+function exitSign() {
+  const c = document.createElement("canvas");
+  c.width = 256;
+  c.height = 76;
+  const g = c.getContext("2d")!;
+  g.fillRect(0, 0, 256, 76);
+  g.fillStyle = "#fff";
+  g.font = "700 62px sans-serif";
+  g.textAlign = "center";
+  g.textBaseline = "middle";
+  g.fillText("EXIT", 128, 42);
+  return new THREE.CanvasTexture(c);
+}
 
-function Seats({ seats, sold, picked, seated, onSeat }: Omit<Props, "hall">) {
-  const mesh = useRef<THREE.InstancedMesh>(null!);
-  const people = useRef<THREE.InstancedMesh>(null!);
-  const [hover, setHover] = useState<number | null>(null);
-  const geometry = useMemo(() => seatGeometry(), []);
-  const person = useMemo(() => personGeometry(), []);
-  const camera = useThree((s) => s.camera);
-  const element = useThree((s) => s.gl.domElement);
-  const taken = useMemo(() => seats.filter((s) => sold.has(s.id)), [seats, sold]);
-
-  useLayoutEffect(() => {
-    const m = new THREE.Matrix4();
-    seats.forEach((s, i) => mesh.current.setMatrixAt(i, m.makeScale(s.width, 1, 1).setPosition(s.x, s.y, s.z)));
-    mesh.current.instanceMatrix.needsUpdate = true;
-    mesh.current.computeBoundingSphere();
-    taken.forEach((s, i) => people.current.setMatrixAt(i, m.identity().setPosition(s.x, s.y, s.z)));
-    people.current.instanceMatrix.needsUpdate = true;
-  }, [seats, taken]);
-
-  useLayoutEffect(() => {
-    seats.forEach((s, i) => {
-      const mine = picked.includes(s.id) || seated?.id === s.id;
-      mesh.current.setColorAt(i, mine ? MINE : i === hover ? HOVER : sold.has(s.id) ? TAKEN : FREE);
+function Room({ bake, hall }: { bake: Bake; hall: Hall }) {
+  const front = useRef<THREE.Group>(null!);
+  const material = useMemo(() => {
+    // The exit door sits two wall bays from the front; see the side walls in tools/hall.py.
+    const bay = (bake.size.depth + 0.2) / Math.round((bake.size.depth + 0.2) / 1.18);
+    return new THREE.ShaderMaterial({
+      vertexShader: hallVertex,
+      fragmentShader: hallFragment,
+      uniforms: {
+        ...shared,
+        houseMap: { value: bake.hall.house }, filmMap: { value: bake.hall.film }, detail: { value: bake.detail },
+        houseRange: { value: bake.hall.houseRange }, filmRange: { value: bake.hall.filmRange },
+        signMap: { value: exitSign() }, signZ: { value: -0.2 + 2 * bay },
+      },
     });
-    if (mesh.current.instanceColor) mesh.current.instanceColor.needsUpdate = true;
-  }, [seats, sold, picked, seated, hover]);
+  }, [bake]);
 
-  useEffect(() => {
-    document.body.style.cursor = hover === null ? "" : "pointer";
-    return () => void (document.body.style.cursor = "");
-  }, [hover]);
-
-  // Seats are only a few pixels wide on a phone, so a near miss picks the closest one.
-  const nearest = (e: MouseEvent) => {
-    if (seated || e.target !== element) return;
-    const box = element.getBoundingClientRect();
-    const v = new THREE.Vector3();
-    let best: Seat | null = null;
-    let gap = 22;
-    for (const s of seats) {
-      v.set(s.x, s.y + 0.6, s.z).project(camera);
-      const d = Math.hypot(((v.x + 1) / 2) * box.width + box.left - e.clientX, ((1 - v.y) / 2) * box.height + box.top - e.clientY);
-      if (d < gap) [best, gap] = [s, d];
-    }
-    if (best) onSeat(best);
-  };
+  // The opening view looks in through the screen, so the screen end only exists from inside.
+  useFrame(({ camera }) => void (front.current.visible = camera.position.z > 0.4));
 
   return (
     <>
-      <instancedMesh
-        ref={mesh}
-        onPointerMissed={nearest}
-        args={[geometry, undefined, seats.length]}
-        onPointerMove={(e: ThreeEvent<PointerEvent>) => {
-          e.stopPropagation();
-          if (e.pointerType === "mouse") setHover(e.instanceId ?? null);
-        }}
-        onPointerOut={() => setHover(null)}
-        onClick={(e: ThreeEvent<MouseEvent>) => {
-          e.stopPropagation();
-          // A drag to look around also ends in a click.
-          if (e.delta < 8 && e.instanceId !== undefined) onSeat(seats[e.instanceId]);
-        }}
-      >
-        <meshStandardMaterial roughness={0.8} />
-      </instancedMesh>
-      <instancedMesh ref={people} args={[person, undefined, taken.length]} raycast={() => null} frustumCulled={false}>
-        <meshStandardMaterial color="#4a4f59" roughness={0.9} />
-      </instancedMesh>
+      <mesh geometry={bake.hall.room} material={material} />
+      <group ref={front}>
+        <mesh geometry={bake.hall.front} material={material} />
+        <Film hall={hall} />
+      </group>
     </>
   );
 }
 
-function Room({ hall, seats, dark }: { hall: Hall; seats: Seat[]; dark: boolean }) {
-  const film = useRef<THREE.ShaderMaterial>(null!);
-  const house = useRef<THREE.HemisphereLight>(null!);
-  const key = useRef<THREE.DirectionalLight>(null!);
-  // One material for every wall light, so they dim together.
-  const slots = useMemo(() => new THREE.MeshBasicMaterial({ color: "#ffdfb0", transparent: true }), []);
-  const uniforms = useMemo(() => ({ t: { value: 6 } }), []);
+function Film({ hall }: { hall: Hall }) {
+  const { width, height, bottom } = hall.screen;
+  const video = useMemo(() => {
+    const v = document.createElement("video");
+    Object.assign(v, { src: "/venues/film.mp4", loop: true, muted: true, playsInline: true, preload: "auto" });
+    return v;
+  }, []);
+  const map = useMemo(() => {
+    const t = new THREE.VideoTexture(video);
+    t.colorSpace = THREE.SRGBColorSpace;
+    return t;
+  }, [video]);
+  const geometry = useMemo(() => {
+    const g = new THREE.PlaneGeometry(width, height, 24, 1);
+    const p = g.attributes.position;
+    for (let i = 0; i < p.count; i++) p.setZ(i, 0.35 * (p.getX(i) / (width / 2)) ** 2 - 0.12);
+    return g;
+  }, [width, height]);
 
-  const rows = useMemo(
-    () =>
-      hall.sections.flatMap((s) =>
-        s.rows.map((row) => {
-          const inRow = seats.filter((q) => q.row === row);
-          const edges: number[] = [];
-          let n = 0;
-          for (const b of s.blocks) {
-            const l = inRow[n];
-            const r = inRow[n + b - 1];
-            edges.push(l.x - l.width / 2 - 0.1, r.x + r.width / 2 + 0.1);
-            n += b;
-          }
-          return { row, y: inRow[0].y, z: inRow[0].z, pitch: s.pitch, edges };
-        }),
-      ),
-    [hall, seats],
-  );
-  const last = rows[rows.length - 1];
-  const width = 2 * Math.max(...seats.map((s) => s.x + s.width / 2)) + 3.2;
-  const depth = last.z + 2.6;
-  const height = Math.max(hall.screen.bottom + hall.screen.height + 1, last.y + 3.6);
-  const still = useMemo(() => reducedMotion(), []);
+  useEffect(() => {
+    if (reducedMotion()) video.currentTime = 1;
+    else video.play().catch(() => {}); // Autoplay refused: the first frame stays up.
+    return () => video.pause();
+  }, [video]);
 
+  // The hall is lit by the average colour of the picture.
+  const probe = useMemo(() => {
+    const c = document.createElement("canvas");
+    c.width = 8;
+    c.height = 4;
+    return { g: c.getContext("2d", { willReadFrequently: true })!, wait: 0, to: new THREE.Color(0.9, 0.6, 0.5), px: new THREE.Color() };
+  }, []);
   useFrame((_, dt) => {
-    const step = Math.min(dt, 0.05);
-    if (!still) film.current.uniforms.t.value += step;
-    const ease = 1 - Math.exp(-step * 2.4);
-    house.current.intensity += ((dark ? 0.22 : 2.1) - house.current.intensity) * ease;
-    key.current.intensity += ((dark ? 0 : 1.7) - key.current.intensity) * ease;
-    slots.opacity += ((dark ? 0.12 : 1) - slots.opacity) * ease;
+    probe.wait -= dt;
+    if (probe.wait < 0 && video.readyState >= 2) {
+      probe.wait = 0.3;
+      probe.g.drawImage(video, 0, 0, 8, 4);
+      const d = probe.g.getImageData(0, 0, 8, 4).data;
+      probe.to.setRGB(0, 0, 0);
+      for (let i = 0; i < d.length; i += 4) probe.to.add(probe.px.setRGB(d[i] / 255, d[i + 1] / 255, d[i + 2] / 255, THREE.SRGBColorSpace));
+      probe.to.multiplyScalar(2.6 / (d.length / 4));
+    }
+    shared.film.value.lerp(probe.to, Math.min(1, dt * 3));
   });
 
   return (
-    <>
-      <hemisphereLight ref={house} args={["#fff4e6", "#3a3f4a", 2.1]} />
-      <directionalLight ref={key} position={[6, 14, 4]} intensity={1.7} />
-      {/* Light thrown back by the screen. */}
-      <pointLight position={[0, hall.screen.bottom + hall.screen.height / 2, 2.2]} color="#ffc79a" intensity={95} decay={1.75} />
-
-      {/* Inside faces only, so the near walls vanish when you look in from outside. */}
-      <mesh position={[0, height / 2 - 0.02, depth / 2 - 0.4]}>
-        <boxGeometry args={[width, height, depth]} />
-        <meshStandardMaterial color="#23262d" side={THREE.BackSide} roughness={1} />
-      </mesh>
-
-      {rows.map((r) => (
-        <mesh key={r.row} position={[0, r.y / 2 - 0.01, r.z + 0.45 - r.pitch / 2]}>
-          <boxGeometry args={[width, r.y + 0.02, r.pitch]} />
-          <meshStandardMaterial color="#3a3e47" roughness={1} />
-        </mesh>
-      ))}
-      {rows.flatMap((r) =>
-        r.edges.map((x, i) => (
-          <mesh key={`${r.row}${i}`} position={[x, r.y + 0.03, r.z + 0.44 - r.pitch]}>
-            <boxGeometry args={[0.16, 0.03, 0.03]} />
-            <meshBasicMaterial color="#ffd9a0" />
-          </mesh>
-        )),
-      )}
-
-      {[-1, 1].flatMap((side) =>
-        [0.2, 0.38, 0.56, 0.74, 0.92].map((k) => (
-          <mesh key={`${side}${k}`} position={[side * (width / 2 - 0.03), height * 0.62, depth * k - 0.4]} rotation-y={(-side * Math.PI) / 2} material={slots}>
-            {/* One-sided, so it disappears with its wall. */}
-            <planeGeometry args={[0.1, height * 0.42]} />
-          </mesh>
-        )),
-      )}
-
-      <mesh position={[0, hall.screen.bottom + hall.screen.height / 2, 0]}>
-        <planeGeometry args={[hall.screen.width, hall.screen.height]} />
-        <shaderMaterial ref={film} vertexShader={filmVertex} fragmentShader={filmFragment} uniforms={uniforms} toneMapped={false} />
-      </mesh>
-      <mesh position={[0, hall.screen.bottom + hall.screen.height / 2, -0.06]}>
-        <planeGeometry args={[hall.screen.width + 0.5, hall.screen.height + 0.5]} />
-        <meshBasicMaterial color="#050506" />
-      </mesh>
-    </>
+    <mesh geometry={geometry} position={[0, bottom + height / 2, 0]}>
+      <meshBasicMaterial map={map} toneMapped={false} />
+    </mesh>
   );
 }
 
-/** Flies between the overview and a seat, then hands over to orbiting or looking around. */
-function Rig({ hall, seats, seated }: { hall: Hall; seats: Seat[]; seated: Seat | null }) {
+function SeatGroup({ light, seats, sold, picked, seated, screenAt, detail, onTap }: {
+  light: Bake["seats"][number]; seats: Seat[]; sold: Set<string>; picked: string[]; seated: Seat | null;
+  screenAt: THREE.Vector3; detail: THREE.Texture; onTap: (s: Seat, touch: boolean) => void;
+}) {
+  const mesh = useRef<THREE.InstancedMesh>(null!);
+  const hover = useRef(-1);
+  const geometry = useMemo(() => {
+    const g = light.geometry.clone();
+    g.setAttribute("state", new THREE.InstancedBufferAttribute(new Float32Array(seats.length * 3), 3).setUsage(THREE.DynamicDrawUsage));
+    return g;
+  }, [light, seats]);
+  const material = useMemo(
+    () =>
+      new THREE.ShaderMaterial({
+        vertexShader: seatVertex,
+        fragmentShader: seatFragment,
+        uniforms: {
+          ...shared, houseMap: { value: light.house }, filmMap: { value: light.film }, detail: { value: detail },
+          houseRange: { value: light.houseRange }, filmRange: { value: light.filmRange }, screenAt: { value: screenAt },
+        },
+      }),
+    [light, detail, screenAt],
+  );
+  const fresh = useRef(true);
+
+  useLayoutEffect(() => {
+    const m = new THREE.Matrix4();
+    seats.forEach((s, i) => mesh.current.setMatrixAt(i, m.makeTranslation(s.x, s.y, s.z)));
+    mesh.current.instanceMatrix.needsUpdate = true;
+    mesh.current.computeBoundingSphere();
+  }, [seats]);
+
+  useFrame((_, dt) => {
+    const a = geometry.attributes.state as THREE.InstancedBufferAttribute;
+    const k = fresh.current ? 1 : 1 - Math.exp(-dt * 9);
+    fresh.current = false;
+    let moved = false;
+    seats.forEach((s, i) => {
+      const want = [sold.has(s.id) && seated?.id !== s.id ? 1 : 0, picked.includes(s.id) ? 1 : 0, hover.current === i ? 1 : 0];
+      want.forEach((w, j) => {
+        const now = a.array[i * 3 + j];
+        if (Math.abs(w - now) < 0.002) return;
+        a.array[i * 3 + j] = now + (w - now) * k;
+        moved = true;
+      });
+    });
+    if (moved) a.needsUpdate = true;
+  });
+
+  const point = (i: number) => {
+    hover.current = i;
+    document.body.style.cursor = i < 0 ? "" : "pointer";
+  };
+  useEffect(() => () => void (document.body.style.cursor = ""), []);
+
+  return (
+    <instancedMesh
+      ref={mesh}
+      args={[geometry, material, seats.length]}
+      onPointerMove={(e: ThreeEvent<PointerEvent>) => {
+        e.stopPropagation();
+        if (e.pointerType === "mouse") point(e.instanceId ?? -1);
+      }}
+      onPointerOut={() => point(-1)}
+      onClick={(e: ThreeEvent<MouseEvent>) => {
+        e.stopPropagation();
+        // A drag also ends in a click.
+        if (e.delta < 8 && e.instanceId !== undefined) onTap(seats[e.instanceId], (e.nativeEvent as PointerEvent).pointerType === "touch");
+      }}
+    />
+  );
+}
+
+function Seats({ bake, hall, seats, sold, picked, seated, near, onSeat, onNear }: Omit<Props, "covered"> & { bake: Bake }) {
+  const camera = useThree((s) => s.camera);
+  const element = useThree((s) => s.gl.domElement);
+  const groups = useMemo(() => bake.seats.map((b) => seats.filter((s) => b.sections.includes(s.section))), [bake, seats]);
+  const screenAt = useMemo(() => new THREE.Vector3(0, hall.screen.bottom + hall.screen.height / 2, 0), [hall]);
+
+  const onScreen = (s: Seat, dx = 0) => {
+    const box = element.getBoundingClientRect();
+    const v = new THREE.Vector3(s.x + dx, s.y + 0.7, s.z).project(camera);
+    return { x: ((v.x + 1) / 2) * box.width + box.left, y: ((1 - v.y) / 2) * box.height + box.top };
+  };
+  const tap = (s: Seat, touch: boolean) => {
+    const size = Math.abs(onScreen(s, s.width).x - onScreen(s).x);
+    if (touch && !near && !seated && size < TAPPABLE) onNear(s);
+    else onSeat(s);
+  };
+  // Fingers miss, so a tap between seats takes the closest one.
+  const missed = (e: MouseEvent) => {
+    if (seated || e.target !== element) return;
+    let best: Seat | null = null;
+    let gap = 26;
+    for (const s of seats) {
+      const p = onScreen(s);
+      const d = Math.hypot(p.x - e.clientX, p.y - e.clientY);
+      if (d < gap) [best, gap] = [s, d];
+    }
+    if (best) tap(best, (e as PointerEvent).pointerType === "touch");
+  };
+
+  return (
+    <group onPointerMissed={missed}>
+      {bake.seats.map((b, i) => (
+        <SeatGroup key={i} light={b} seats={groups[i]} sold={sold} picked={picked} seated={seated} screenAt={screenAt} detail={bake.detail} onTap={tap} />
+      ))}
+    </group>
+  );
+}
+
+/** Three places to be: outside looking in, close to a block, or in a seat. */
+function Rig({ hall, seats, seated, near, covered }: Pick<Props, "hall" | "seats" | "seated" | "near" | "covered">) {
   const camera = useThree((s) => s.camera) as THREE.PerspectiveCamera;
   const element = useThree((s) => s.gl.domElement);
-  const aspect = useThree((s) => s.size.width / s.size.height);
-  const orbit = useRef<OrbitControls | null>(null);
-  const look = useRef({ yaw: 0, pitch: 0 });
-  const flight = useRef({ t: 1, from: new THREE.Vector3(), mid: new THREE.Vector3(), to: new THREE.Vector3(), lookFrom: new THREE.Vector3(), lookTo: new THREE.Vector3(), fovFrom: 40, fovTo: 40 });
+  const size = useThree((s) => s.size);
+  const room = seats[seats.length - 1];
+  const wide = Math.max(...seats.map((s) => s.x));
 
-  const home = useMemo(() => {
-    const deep = seats[seats.length - 1].z;
-    const back = Math.max(1.06, 1.4 / aspect);
-    const target = new THREE.Vector3(-1.2, 1.6, deep * 0.5);
-    return { target, position: new THREE.Vector3(deep * 0.5, deep * 0.95, deep * 1.3).multiplyScalar(back).add(target) };
-  }, [seats, aspect]);
-  const screen = useMemo(() => new THREE.Vector3(0, hall.screen.bottom + hall.screen.height / 2, 0), [hall]);
-
-  useEffect(() => {
-    const o = new OrbitControls(camera, element);
-    o.enablePan = false;
-    o.enableDamping = true;
-    o.maxPolarAngle = 1.35;
-    o.minDistance = 8;
-    orbit.current = o;
-    return () => o.dispose();
-  }, [camera, element]);
-
-  // Start a flight whenever the seat, or the shape of the window, changes.
+  const drag = useRef({ x: 0, y: 0 });
+  const zoom = useRef(1);
+  const flight = useRef({ t: 1, pos: new THREE.Vector3(), yaw: 0, pitch: 0, across: 60 });
+  const now = useRef({ pos: new THREE.Vector3(), yaw: 0, pitch: 0, across: 60 });
   const started = useRef(false);
-  useEffect(() => {
-    const f = flight.current;
-    const o = orbit.current!;
-    f.from.copy(camera.position);
-    camera.getWorldDirection(f.lookFrom).multiplyScalar(12).add(camera.position);
-    if (seated) {
-      f.to.set(seated.x, seated.y + EYE_HEIGHT, seated.z - 0.05);
-      f.lookTo.copy(screen);
-    } else {
-      f.to.copy(home.position);
-      f.lookTo.copy(home.target);
-    }
-    f.mid.lerpVectors(f.from, f.to, 0.5);
-    f.mid.y = Math.max(f.from.y, f.to.y) + (seated ? 0.4 : 0);
-    f.fovFrom = camera.fov;
-    // Keep about 75 degrees across, whatever the window shape.
-    f.fovTo = seated ? Math.min(88, (2 * Math.atan(Math.tan((75 * Math.PI) / 360) / aspect) * 180) / Math.PI) : 36;
-    f.t = !started.current || reducedMotion() ? 0.9999 : 0;
-    started.current = true;
-    o.enabled = false;
-    o.maxDistance = home.position.distanceTo(home.target) * 1.3;
-    const d = f.lookTo.clone().sub(f.to);
-    look.current = { yaw: Math.atan2(-d.x, -d.z), pitch: Math.atan2(d.y, Math.hypot(d.x, d.z)) };
-  }, [seated, home, screen, camera, aspect]);
 
   useEffect(() => {
-    if (!seated) return;
-    let last: { id: number; x: number; y: number } | null = null;
-    const turn = (dx: number, dy: number) => {
-      const l = look.current;
-      l.yaw += dx;
-      l.pitch = THREE.MathUtils.clamp(l.pitch + dy, -1.1, 1.1);
+    // Fly from wherever the camera is now.
+    const { pos, yaw, pitch, across } = now.current;
+    flight.current.pos.copy(pos);
+    Object.assign(flight.current, { yaw, pitch, across, t: started.current && !reducedMotion() ? 0 : 1 });
+    started.current = true;
+    drag.current = { x: 0, y: 0 };
+    zoom.current = 1;
+  }, [seated, near]);
+
+  useEffect(() => {
+    const free = size.width - covered;
+    camera.setViewOffset(size.width, size.height, covered / 2, 0, size.width, size.height);
+    camera.userData.free = free;
+    return () => camera.clearViewOffset();
+  }, [camera, size, covered]);
+
+  useEffect(() => {
+    const touches = new Map<number, { x: number; y: number }>();
+    const spread = () => {
+      const [a, b] = [...touches.values()];
+      return Math.hypot(a.x - b.x, a.y - b.y);
     };
-    const down = (e: PointerEvent) => (last = { id: e.pointerId, x: e.clientX, y: e.clientY });
+    const by = (dx: number, dy: number) => {
+      const d = drag.current;
+      const limit = seated ? [2.9, 1.1] : near ? [wide, room.z] : [0.42, 0.24];
+      const rate = seated ? 0.0035 : near ? 0.012 : 0.0016;
+      d.x = THREE.MathUtils.clamp(d.x + dx * rate, -limit[0], limit[0]);
+      d.y = THREE.MathUtils.clamp(d.y + dy * rate, -limit[1], limit[1]);
+    };
+    const scale = (k: number) => (zoom.current = THREE.MathUtils.clamp(zoom.current * k, seated ? 0.55 : 0.4, 1));
+    const down = (e: PointerEvent) => touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
     const move = (e: PointerEvent) => {
-      if (last?.id !== e.pointerId) return;
-      turn((e.clientX - last.x) * 0.0035, (e.clientY - last.y) * 0.0035);
-      last = { id: e.pointerId, x: e.clientX, y: e.clientY };
+      const p = touches.get(e.pointerId);
+      if (!p) return;
+      const before = touches.size === 2 ? spread() : 0;
+      const [dx, dy] = [e.clientX - p.x, e.clientY - p.y];
+      touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (before) scale(before / Math.max(1, spread()));
+      else by(dx, dy);
     };
-    const up = () => (last = null);
-    const keyDown = (e: KeyboardEvent) => {
-      const by = { ArrowLeft: [0.12, 0], ArrowRight: [-0.12, 0], ArrowUp: [0, 0.08], ArrowDown: [0, -0.08] }[e.key];
-      if (!by) return;
+    const up = (e: PointerEvent) => void touches.delete(e.pointerId);
+    const wheel = (e: WheelEvent) => {
       e.preventDefault();
-      turn(by[0], by[1]);
+      scale(Math.exp(e.deltaY * 0.0012));
+    };
+    const key = (e: KeyboardEvent) => {
+      const step = { ArrowLeft: [34, 0], ArrowRight: [-34, 0], ArrowUp: [0, 24], ArrowDown: [0, -24] }[e.key];
+      if (step) by(step[0], step[1]);
+      else if (e.key === "+" || e.key === "=") scale(0.88);
+      else if (e.key === "-") scale(1.14);
+      else return;
+      e.preventDefault();
     };
     const box = element.closest("[data-hall]") as HTMLElement;
     element.addEventListener("pointerdown", down);
+    element.addEventListener("wheel", wheel, { passive: false });
     window.addEventListener("pointermove", move);
     window.addEventListener("pointerup", up);
     window.addEventListener("pointercancel", up);
-    box.addEventListener("keydown", keyDown);
+    box.addEventListener("keydown", key);
     return () => {
       element.removeEventListener("pointerdown", down);
+      element.removeEventListener("wheel", wheel);
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", up);
       window.removeEventListener("pointercancel", up);
-      box.removeEventListener("keydown", keyDown);
+      box.removeEventListener("keydown", key);
     };
-  }, [seated, element]);
+  }, [element, seated, near, wide, room]);
 
-  const v = useMemo(() => new THREE.Vector3(), []);
+  const goal = useMemo(() => ({ pos: new THREE.Vector3(), aim: new THREE.Vector3(), across: 60 }), []);
+  const ease = useRef({ x: 0, y: 0, zoom: 1 });
   useFrame((_, dt) => {
+    const step = Math.min(dt, 0.05);
+    const s = ease.current;
+    const k = 1 - Math.exp(-step * 14);
+    s.x += (drag.current.x - s.x) * k;
+    s.y += (drag.current.y - s.y) * k;
+    s.zoom += (zoom.current - s.zoom) * k;
+
+    if (seated) {
+      goal.pos.set(seated.x, seated.y + EYE_HEIGHT, seated.z - 0.06);
+      const mid = hall.screen.bottom + hall.screen.height / 2 - goal.pos.y;
+      const turned = Math.atan2(goal.pos.x, goal.pos.z) + s.x;
+      const tipped = Math.atan2(mid, Math.hypot(goal.pos.x, goal.pos.z)) - 0.03 + s.y;
+      goal.aim.set(-Math.sin(turned) * Math.cos(tipped), Math.sin(tipped), -Math.cos(turned) * Math.cos(tipped)).multiplyScalar(10).add(goal.pos);
+      goal.across = 74;
+    } else if (near) {
+      const x = THREE.MathUtils.clamp(near.x - s.x, -wide, wide);
+      const z = THREE.MathUtils.clamp(near.z + s.y, hall.firstRowZ, room.z);
+      const y = ((z - hall.firstRowZ) / (room.z - hall.firstRowZ)) * room.y;
+      goal.aim.set(x, y + 0.6, z);
+      goal.pos.set(x * 0.9, y + 3.5, z - 5.2);
+      goal.across = 44;
+    } else {
+            // A tall window sees more floor, so step in and down to keep its front edge out of shot.
+      const tall = size.height > size.width - covered;
+      goal.aim.set(0, tall ? 3.6 : 3.1, room.z * 0.55);
+      const r = room.z * 0.55 + (tall ? 3.3 : 5.8);
+      goal.pos.set(-Math.sin(s.x) * r, (tall ? 4.7 : 6.3) - s.y * 11, goal.aim.z - Math.cos(s.x) * r);
+      goal.across = tall ? 68 : 58;
+    }
+    goal.across *= s.zoom;
+
     const f = flight.current;
-    const o = orbit.current!;
-    if (f.t < 1) {
-      f.t = Math.min(1, f.t + dt / FLIGHT_SECONDS);
-      const k = f.t < 0.5 ? 4 * f.t ** 3 : 1 - (-2 * f.t + 2) ** 3 / 2;
-      camera.position.copy(f.from).multiplyScalar((1 - k) ** 2).addScaledVector(f.mid, 2 * k * (1 - k)).addScaledVector(f.to, k * k);
-      camera.lookAt(v.lerpVectors(f.lookFrom, f.lookTo, k));
-      camera.fov = THREE.MathUtils.lerp(f.fovFrom, f.fovTo, k);
-      camera.updateProjectionMatrix();
-      if (f.t === 1 && !seated) {
-        o.target.copy(home.target);
-        o.enabled = true;
-      }
-    } else if (seated) {
-      const { yaw, pitch } = look.current;
-      camera.rotation.set(pitch, yaw, 0, "YXZ");
-    } else o.update();
+    const n = now.current;
+    const d = goal.aim.sub(goal.pos);
+    const yaw = Math.atan2(-d.x, -d.z);
+    const pitch = Math.atan2(d.y, Math.hypot(d.x, d.z));
+    f.t = Math.min(1, f.t + step / FLIGHT_SECONDS);
+    const e = f.t < 0.5 ? 4 * f.t ** 3 : 1 - (-2 * f.t + 2) ** 3 / 2;
+    // Turn the short way round, as a person would.
+    const turn = Math.atan2(Math.sin(yaw - f.yaw), Math.cos(yaw - f.yaw));
+    n.pos.lerpVectors(f.pos, goal.pos, e);
+    // Rise over the rows on the way, but stay under the ceiling.
+    n.pos.y += Math.sin(Math.PI * e) * Math.min(1.1, f.pos.distanceTo(goal.pos) * 0.12);
+    n.yaw = f.yaw + turn * e;
+    n.pitch = THREE.MathUtils.lerp(f.pitch, pitch, e);
+    n.across = THREE.MathUtils.lerp(f.across, goal.across, e);
+    camera.position.copy(n.pos);
+    camera.rotation.set(n.pitch, n.yaw, 0, "YXZ");
+    // `across` is the horizontal angle over the part of the canvas you can see.
+    const free = (camera.userData.free as number | undefined) ?? size.width;
+    camera.fov = Math.min(86, (2 * Math.atan((Math.tan((n.across * Math.PI) / 360) * size.height) / free) * 180) / Math.PI);
+    camera.updateProjectionMatrix();
+
+    shared.house.value += ((seated ? 0.012 : 1) - shared.house.value) * (1 - Math.exp(-step * 2.2));
   });
   return null;
 }
 
-export default function Hall3D({ hall, seats, sold, picked, seated, onSeat }: Props) {
+function Scene(props: Props) {
+  const bake = use(loadBake("cinema"));
   return (
-    <Canvas dpr={[1, 1.75]} camera={{ fov: 36, near: 0.05, far: 160, position: [14, 18, 32] }} style={{ touchAction: "none" }}>
-      <color attach="background" args={["#0b0c0f"]} />
-      <Room hall={hall} seats={seats} dark={seated !== null} />
-      <Seats seats={seats} sold={sold} picked={picked} seated={seated} onSeat={onSeat} />
-      <Rig hall={hall} seats={seats} seated={seated} />
-    </Canvas>
+    <>
+      <Room bake={bake} hall={props.hall} />
+      <Seats {...props} bake={bake} />
+    </>
+  );
+}
+
+export default function Hall3D(props: Props) {
+  const [ready, setReady] = useState(false);
+  useEffect(() => {
+    loadBake("cinema").then(() => setReady(true));
+  }, []);
+  return (
+    <>
+      <Canvas dpr={[1, 2]} gl={{ antialias: true, powerPreference: "high-performance" }} camera={{ near: 0.08, far: 60 }} style={{ touchAction: "none" }} onCreated={({ gl }) => (gl.toneMappingExposure = 1.25)}>
+        <color attach="background" args={["#000"]} />
+        <Rig {...props} />
+        <Suspense fallback={null}>
+          <Scene {...props} />
+        </Suspense>
+      </Canvas>
+      {!ready && <p className="pointer-events-none absolute inset-0 grid place-items-center text-neutral-300">Opening the hall…</p>}
+    </>
   );
 }

@@ -5,8 +5,6 @@ import { viewFrom, type Hall, type Seat } from "@/lib/venue";
 
 type Props = { hall: Hall; seats: Seat[]; sold: Set<string>; picked: string[]; seated: Seat | null; onSeat: (s: Seat) => void };
 
-const SIZE = 30;
-
 export default function SeatMap({ hall, seats, sold, picked, seated, onSeat }: Props) {
   const box = useRef<HTMLDivElement>(null);
   const [tabStop, setTabStop] = useState(seated?.id ?? seats[0].id);
@@ -18,12 +16,11 @@ export default function SeatMap({ hall, seats, sold, picked, seated, onSeat }: P
 
   const move = (e: KeyboardEvent, from: Seat) => {
     const rows = hall.sections.flatMap((s) => s.rows);
-    const r = rows.indexOf(from.row);
     let next: Seat | undefined;
     if (e.key === "ArrowLeft") next = seats.find((s) => s.row === from.row && s.number === from.number - 1);
     else if (e.key === "ArrowRight") next = seats.find((s) => s.row === from.row && s.number === from.number + 1);
     else if (e.key === "ArrowUp" || e.key === "ArrowDown") {
-      const row = rows[r + (e.key === "ArrowUp" ? -1 : 1)];
+      const row = rows[rows.indexOf(from.row) + (e.key === "ArrowUp" ? -1 : 1)];
       // Rows differ in length, so go to the seat nearest in space.
       next = seats.filter((s) => s.row === row).sort((a, b) => Math.abs(a.x - from.x) - Math.abs(b.x - from.x))[0];
     } else return;
@@ -34,33 +31,29 @@ export default function SeatMap({ hall, seats, sold, picked, seated, onSeat }: P
   };
 
   return (
-    <div ref={box} className="h-full overflow-auto bg-white p-6">
+    <div ref={box} className="h-full overflow-auto px-4 pt-24 pb-8 md:pt-28">
       <div className="mx-auto w-max" role="group" aria-label={`Seat map, ${hall.name}. Use the arrow keys to move between seats.`}>
-        <div className="mx-auto mb-8 w-3/4 text-center text-xs text-neutral-600">
-          <div className="mb-2 h-1.5 rounded-full bg-neutral-900" />
-          Screen
-        </div>
+        <svg viewBox="0 0 600 40" aria-hidden className="mx-auto mb-1 block w-150">
+          <path d="M10 30 Q300 4 590 30" fill="none" stroke="#f3e6d3" strokeWidth="4" strokeLinecap="round" />
+        </svg>
+        <p className="mb-6 text-center text-sm text-neutral-300">Screen</p>
         {hall.sections.map((section) => (
           <section key={section.name} className="mb-6">
-            <h3 className="mb-2 text-center text-xs text-neutral-600">
-              {section.name} ₹{section.price}
-            </h3>
+            <h2 className="mb-2 text-center text-sm text-neutral-300">
+              {section.name}, ₹{section.price}
+            </h2>
             {section.rows.map((row) => {
               const inRow = seats.filter((s) => s.row === row);
               const starts = section.blocks.map((_, i) => section.blocks.slice(0, i).reduce((a, b) => a + b, 0));
               return (
                 <div key={row} className="flex items-center justify-center gap-6">
-                  <span aria-hidden className="sticky -left-6 z-10 w-7 bg-white py-2 text-center text-xs text-neutral-600">{row}</span>
+                  <span aria-hidden className="sticky -left-4 z-10 w-7 bg-black py-2 text-center text-sm text-neutral-300">{row}</span>
                   {section.blocks.map((count, b) => (
                     <div key={b} className="flex">
                       {inRow.slice(starts[b], starts[b] + count).map((s) => {
                         const taken = sold.has(s.id);
                         const mine = picked.includes(s.id);
-                        const look = mine
-                          ? "bg-[#0070f3] text-white border-[#0070f3]"
-                          : taken
-                            ? "bg-neutral-600 text-white border-neutral-600"
-                            : "bg-white text-neutral-800 border-neutral-400 hover:border-neutral-900";
+                        const look = mine ? "bg-ivory text-ink" : taken ? "border border-neutral-600 text-neutral-400" : "bg-velvet text-white group-hover:bg-[#a52c37]";
                         return (
                           <button
                             key={s.id}
@@ -74,11 +67,10 @@ export default function SeatMap({ hall, seats, sold, picked, seated, onSeat }: P
                               setTabStop(s.id);
                               onSeat(s);
                             }}
-                            style={{ width: SIZE, height: SIZE }}
-                            className="group p-0.5 outline-none"
+                            className="group size-8 p-[2px] outline-none"
                           >
                             <span
-                              className={`flex h-full items-center justify-center rounded-md border text-[11px] tabular-nums group-focus-visible:ring-2 group-focus-visible:ring-[#0070f3] group-focus-visible:ring-offset-1 ${look} ${seated?.id === s.id ? "ring-2 ring-neutral-900 ring-offset-1" : ""}`}
+                              className={`flex h-full items-center justify-center rounded-t-[9px] rounded-b-[3px] text-xs tabular-nums group-focus-visible:outline-2 group-focus-visible:outline-white ${look} ${seated?.id === s.id ? "outline-2 outline-white" : ""}`}
                             >
                               {s.number}
                             </span>

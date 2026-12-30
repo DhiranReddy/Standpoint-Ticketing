@@ -1,0 +1,41 @@
+{
+ "range": {
+  "hall-house": 4.014304161071777,
+  "seat0-house": 1.112449780611528,
+  "seat1-house": 1.281548159986735,
+  "hall-film": 0.43469715118408203,
+  "seat0-film": 0.42685206483014726,
+  "seat1-film": 0.10367013154675568
+ },
+ "seats": [
+  {
+   "width": 0.58,
+   "vertices": 1012,
+   "indices": 5940,
+   "count": 211,
+   "sections": [
+    "Silver",
+    "Gold"
+   ]
+  },
+  {
+   "width": 0.8,
+   "vertices": 1172,
+   "indices": 6888,
+   "count": 32,
+   "sections": [
+    "Recliner"
+   ]
+  }
+ ],
+ "hall": {
+  "vertices": 28320,
+  "indices": 42480,
+  "frontIndices": 5322
+ },
+ "size": {
+  "half": 8.95,
+  "depth": 22.799999999999994,
+  "height": 8.66
+ }
+}

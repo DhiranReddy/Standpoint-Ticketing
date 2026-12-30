@@ -6,12 +6,15 @@ Standpoint is a seat-booking platform for Indian venues: cinemas first, then cri
 
 ![The cinema hall in 3D, with free and taken seats](docs/images/hall.png)
 
-![The view from seat H11](docs/images/seat-view.png)
+![The view from seat H12, with the film lighting the hall](docs/images/seat-view.png)
+
+![On a phone: the hall, the rows up close, and the view from a seat](docs/images/phone.png)
 
 ## What works today
 
 - A 243-seat cinema hall, generated from [one config file](web/venues/cinema.ts)
-- Tap any seat to fly to it, then drag or use the arrow keys to look around
+- Tap any seat to fly to it, then drag, pinch or use the arrow keys to look around
+- The house lights fall when you sit, and the film lights the room
 - A view score for every seat, from how wide the screen looks, how far off centre you are, and how much you look up
 - Compare up to four seats by view and price
 - A flat seat map that works by keyboard and screen reader, and takes over when a device has no 3D
@@ -30,6 +33,23 @@ npm run dev
 
 Then open http://localhost:3000. Run the tests with `npm test`.
 
+## How the hall is made
+
+Real-time lighting this detailed would be too slow for most phones, so the light is worked out ahead of time:
+
+1. `tools/hall.py` models the hall and seats from the venue config
+2. `tools/bake.py` traces the light in Blender, once for the house lights and once for the screen, and saves it as small images
+3. The web app looks the light up and tints the screen's share with the colour of the film as it plays
+
+To rebuild after changing the config:
+
+```bash
+pip install bpy numpy opencv-python
+python tools/bake.py web/venues/cinema.json web/public/venues/cinema --size 2048 --samples 48
+```
+
+`tools/render_film.py` renders the film on the screen, and `tools/textures.py` draws the fabric, carpet and timber.
+
 ## What's next
 
 1. ~~Cinema in 3D~~
@@ -47,4 +67,4 @@ It starts at 100. Points come off when the screen fills less than 36° or more t
 
 ## Built with
 
-Next.js, React Three Fiber, three.js, Tailwind CSS, Vitest.
+Next.js, React Three Fiber, three.js, Blender, Tailwind CSS, Vitest. The typeface is Anek, by Ek Type.

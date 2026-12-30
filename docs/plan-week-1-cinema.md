@@ -30,6 +30,10 @@
 
 - [x] Seat details, add or remove, compare up to four, total in rupees
 
+## 6. Second pass
+
+The first version used plain boxes and live lights. The hall and seats are now modelled in `tools/hall.py` and lit in `tools/bake.py`. The web app plays that back through `web/lib/bake.ts` and `web/lib/shaders.ts`.
+
 ## Checks
 
 `npm test`, `npm run lint`, `npm run build`, then a look at 390 px and 1440 px wide.

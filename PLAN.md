@@ -16,14 +16,20 @@
 
 Details: [docs/plan-week-1-cinema.md](docs/plan-week-1-cinema.md)
 
-## Improvements to the first version
+## Second pass: make it look real (done)
+
+- [x] Modelled seats, walls, steps, ceiling, curtains and lamps in Blender instead of plain blocks
+- [x] Light traced once in Blender and stored, so phones only have to look it up
+- [x] The film is a rendered shot, and its colour lights the room
+- [x] Taken seats fold up, as in a real hall
+- [x] On phones the first tap moves closer, the second tap picks the seat
+- [x] The side panel is now a ticket, on coloured paper by class
+- [x] Language, format, certificate and show time are on the page
+
+## Still to improve
 
 - [ ] Measure the frame rate on a real mid-range Android phone
-- [ ] Zoom to a section first on phones, where seats are only a few pixels wide
 - [ ] Count the people in front of you in the view score
-- [ ] Use the empty space in the side panel before a seat is picked
-- [ ] Give seats, walls and floor more realistic materials and lighting
-- [ ] Show show time, language and format (2D, 3D, IMAX-style) in the header
 - [ ] Add feedback from trying it out here
 
 ## Week 2: cinema booking
@@ -59,6 +65,7 @@ Details: [docs/plan-week-1-cinema.md](docs/plan-week-1-cinema.md)
 
 - [ ] Deploy the site and the API
 - [ ] README with the test results, and a demo video
+- [ ] Replace the placeholder film if a better one turns up
 - [ ] Remove this file and the week plans
 
 ## After launch, only if the rest works
