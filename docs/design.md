@@ -1,0 +1,37 @@
+# Standpoint design
+
+Standpoint is a seat-booking platform for Indian venues. You see the view from any seat in 3D, then buy it in a sale that never sells one seat twice. It is a portfolio project with fictional venues and test payments.
+
+## Done means
+
+- 5,000 simulated buyers rush one match and no seat sells twice
+- 95% of seat holds answer within 300 ms in that test
+- A 20,000-seat stadium stays above 30 frames per second on a mid-range Android phone
+- Adding a venue of an existing shape needs a new config file and no new code
+
+## Not in this version
+
+Real sales or money, resale, real venue names or logos, data scraped from other ticketing sites, native apps.
+
+## Booking rules
+
+- Postgres decides who holds a seat, in one atomic update. Redis never does.
+- Asking for four seats gives all four or none. Four seats per account per event.
+- Holds expire after 5 minutes. An expired hold can be taken at once, even if clean-up is late.
+- Payment is confirmed by the provider's signed webhook, never by the browser. Repeats change nothing.
+- If payment lands after the hold expired and the seat is gone, the buyer is refunded.
+- When a sale is busy, buyers queue in arrival order.
+- QR tickets are signed and work once.
+
+## Stack
+
+Next.js, React Three Fiber, FastAPI, Postgres, Redis, Razorpay test mode, k6.
+
+## Build order
+
+1. Cinema in 3D: venue engine, seat view, 2D map
+2. Cinema booking: holds, test payment, QR ticket, live seat status
+3. Cricket stadium: 20,000+ seats, shade, phone performance
+4. The rush: waiting queue, 5,000-buyer test, published results
+5. Football stadium: new shape, event listing by city
+6. Launch: deploy, README with results, demo video
