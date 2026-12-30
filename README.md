@@ -39,7 +39,7 @@ Then open http://localhost:3000. Run the tests with `npm test`.
 5. Football stadium on the same engine
 6. Launch
 
-The full design is in [docs/design.md](docs/design.md).
+The full plan is in [PLAN.md](PLAN.md), and the design is in [docs/design.md](docs/design.md).
 
 ## How the view score works
 
