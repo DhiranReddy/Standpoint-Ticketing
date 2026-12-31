@@ -52,7 +52,7 @@ Standpoint is a seat-booking platform for Indian venues: cinemas, cricket and fo
 
 ## What works today
 
-- A 243-seat cinema hall, generated from [one config file](web/venues/cinema.ts), used by every cinema
+- Three cinema halls of 89, 243 and 396 seats, each generated from [its own config file](web/venues/cinema.ts) and matched to cinemas by type
 - Tap any seat to fly to it, then drag, pinch or use the arrow keys to look around
 - The house lights fall when you sit, and the film lights the room
 - A view score for every seat, from how wide the screen looks, how far off centre you are, and how much you look up
@@ -229,7 +229,7 @@ Each ground is one file in [web/venues](web/venues) that the site and the API bo
 
 - The frame rate hasn't been measured on a real mid-range Android phone.
 - The webhook has only been tried with the stand-in. Paying and refunding have also been tried with real Razorpay test keys.
-- Every cinema uses the same hall.
+- Cinema halls are estimates. Few cinemas publish a seating plan, so luxury screens share a small hall, single screens and giant screens share a large one, and the rest share a middle one.
 - The Delhi cricket ground has at least 19% fewer seats than the published figures, which disagree with each other.
 - The circuit's ground is flat. The real one rises and falls.
 

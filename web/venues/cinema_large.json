@@ -1,0 +1,71 @@
+{
+  "id": "cinema_large",
+  "name": "Large-format screen",
+  "screen": {
+    "width": 20,
+    "height": 9.1,
+    "bottom": 1.2
+  },
+  "firstRowZ": 8,
+  "aisle": 1.2,
+  "sections": [
+    {
+      "name": "Silver",
+      "price": 200,
+      "rows": [
+        "A",
+        "B",
+        "C",
+        "D"
+      ],
+      "blocks": [
+        5,
+        14,
+        5
+      ],
+      "seatWidth": 0.58,
+      "pitch": 1.15,
+      "rise": 0.2
+    },
+    {
+      "name": "Gold",
+      "price": 300,
+      "rows": [
+        "E",
+        "F",
+        "G",
+        "H",
+        "J",
+        "K",
+        "L",
+        "M",
+        "N"
+      ],
+      "blocks": [
+        6,
+        14,
+        6
+      ],
+      "seatWidth": 0.58,
+      "pitch": 1.2,
+      "rise": 0.42
+    },
+    {
+      "name": "Recliner",
+      "price": 550,
+      "rows": [
+        "P",
+        "Q",
+        "R"
+      ],
+      "blocks": [
+        5,
+        12,
+        5
+      ],
+      "seatWidth": 0.8,
+      "pitch": 1.95,
+      "rise": 0.55
+    }
+  ]
+}

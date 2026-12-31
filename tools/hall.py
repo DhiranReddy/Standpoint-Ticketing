@@ -212,9 +212,9 @@ def build(hall, rows):
     m.box((-0.75, yb + 2.6, D - 0.1), (0.75, yb + 3.3, D), "black", "Z", c=0.02)
     m.box((-0.62, yb + 2.7, D - 0.104), (0.62, yb + 3.2, D - 0.1), "booth", "xXyYZ")
 
-    # Ceiling: dark deck with three hanging rafts, light hidden on top of each.
+    # Ceiling: dark deck with hanging rafts, light hidden on top of each.
     m.quad((-W, H, -0.6), (W, H, -0.6), (W, H, D), (-W, H, D), "black")
-    rafts = 4
+    rafts = max(2, round((D - 2.4) / 5.1))
     span = (D - 2.4) / rafts
     for i in range(rafts):
         z0, z1 = 1.6 + i * span + 0.28, 1.6 + (i + 1) * span - 0.28
@@ -228,7 +228,7 @@ def build(hall, rows):
             for sz in (0.28, 0.72):
                 px, pz = sx * x, z0 + (z1 - z0) * sz
                 m.box((px - 0.085, H - 0.624, pz - 0.085), (px + 0.085, H - 0.62, pz + 0.085), "lamp", "xXYzZ")
-                lamps.append(dict(kind="spot", p=(px, H - 0.65, pz), d=(0, -1, 0), e=420, angle=96, c=(1, 0.79, 0.56), g="house"))
+                lamps.append(dict(kind="spot", p=(px, H - 0.65, pz), d=(0, -1, 0), e=420 * (H / 8.66) ** 2, angle=96, c=(1, 0.79, 0.56), g="house"))
 
     # Screen end: black surround, low stage, curtains.
     sw, sh, sb = hall["screen"]["width"], hall["screen"]["height"], hall["screen"]["bottom"]

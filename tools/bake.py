@@ -126,7 +126,7 @@ for l in lamps:
     groups[l["g"]].append(lo)
 s = hall["screen"]
 ld = bpy.data.lights.new("screen", "AREA")
-ld.shape, ld.size, ld.size_y, ld.energy = "RECTANGLE", s["width"], s["height"], 420
+ld.shape, ld.size, ld.size_y, ld.energy = "RECTANGLE", s["width"], s["height"], 420 * s["width"] * s["height"] / 82  # the same brightness on every screen
 lo = bpy.data.objects.new("screen", ld)
 lo.location = bl((0, s["bottom"] + s["height"] / 2, 0.02))
 lo.rotation_euler = Vector(bl((0, 0, 1))).to_track_quat("-Z", "Y").to_euler()

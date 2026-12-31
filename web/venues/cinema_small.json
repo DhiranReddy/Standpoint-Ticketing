@@ -1,0 +1,49 @@
+{
+  "id": "cinema_small",
+  "name": "Small screen",
+  "screen": {
+    "width": 9.5,
+    "height": 3.97,
+    "bottom": 1.1
+  },
+  "firstRowZ": 4.4,
+  "aisle": 1.2,
+  "sections": [
+    {
+      "name": "Gold",
+      "price": 380,
+      "rows": [
+        "A",
+        "B",
+        "C"
+      ],
+      "blocks": [
+        3,
+        7,
+        3
+      ],
+      "seatWidth": 0.62,
+      "pitch": 1.25,
+      "rise": 0.28
+    },
+    {
+      "name": "Recliner",
+      "price": 750,
+      "rows": [
+        "D",
+        "E",
+        "F",
+        "G",
+        "H"
+      ],
+      "blocks": [
+        2,
+        6,
+        2
+      ],
+      "seatWidth": 0.8,
+      "pitch": 1.95,
+      "rise": 0.42
+    }
+  ]
+}

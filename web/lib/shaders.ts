@@ -83,7 +83,8 @@ void main(){
   // Soft highlights from the ceiling and from the picture.
   float up = pow(max(dot(n, normalize(v + vec3(0.,1.,0.))), 0.), 22.);
   float pic = pow(max(dot(n, normalize(v + normalize(screenAt - vWorld))), 0.), 16.);
-  col += (vHouse * up * .1 + (vLight - vHouse) * pic * .3) * gloss * (.6 + .8 * grain);
+  // The picture's shine is held back while the house lights are up, so free seats still look red.
+  col += (vHouse * up * .1 + (vLight - vHouse) * pic * .3 * (1. - .75 * house)) * gloss * (.6 + .8 * grain);
   gl_FragColor = vec4(col, 1.);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>

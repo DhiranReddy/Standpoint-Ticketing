@@ -29,7 +29,7 @@ LOCAL = {
     "delhi": {"Hindi", "Punjabi"}, "kolkata": {"Bengali"}, "kochi": {"Malayalam"},
 }
 
-# Real cinemas, by city: name and part of town. From OpenStreetMap, © its contributors, ODbL. They all use the one hall we've drawn.
+# Real cinemas, by city: name and part of town. From OpenStreetMap, © its contributors, ODbL.
 CINEMAS = {
     "bengaluru": (
         ("Urvashi", "Lalbagh Road"), ("PVR Orion Mall", "Rajajinagar"), ("INOX Garuda Mall", "Magrath Road"), ("PVR Director's Cut", "Brigade Road"),
@@ -68,6 +68,13 @@ CINEMAS = {
     ),
 }
 
+# Few cinemas publish a seating plan, so we drew three halls and match them by type: a small one for luxury screens,
+# a large one for single screens and giant screens, and the middle one for everybody else.
+SMALL = {"PVR Director's Cut", "Maison PVR"}
+LARGE = {"Urvashi", "Navarang", "Veeresh", "Prasads", "Sandhya 70mm", "Sudarshan 35mm", "Devi 70mm", "Casino", "Kasi", "Regal", "Eros", "Liberty", "Maratha Mandir",
+         "Plaza", "Miraj IMAX", "Delite", "PVR Priya", "PVR Superplex", "Priya", "Navina", "Prachi", "Menoka", "Basusree", "Kavitha", "Padma"}
+CINEMA_HALLS = ("cinema", "cinema_small", "cinema_large")
+
 # Real grounds: city, kind, name, part of town. Each has its own 3D model, named after the city and the kind.
 GROUNDS = [
     ("bengaluru", "cricket", "M. Chinnaswamy Stadium", "Cubbon Park"),
@@ -94,7 +101,7 @@ def slug(*words: str) -> str:
 
 
 # slug, city, name, local name, area, kind, 3D model
-VENUES = [(slug(name, area, city), city, name, None, area, "cinema", "cinema") for city, halls in CINEMAS.items() for name, area in halls]
+VENUES = [(slug(name, area, city), city, name, None, area, "cinema", "cinema_small" if name in SMALL else "cinema_large" if name in LARGE else "cinema") for city, halls in CINEMAS.items() for name, area in halls]
 VENUES += [(f"{city}-{kind}", city, name, None, area, kind, None) for city, kind, name, area in GROUNDS]
 
 # slug, title, local title, language, certificate, minutes, genre, about
@@ -202,6 +209,9 @@ def seed(db):
     """Safe to run again. Names follow this file; anything already booked stays as it was."""
     cur = db.cursor()
     cur.executemany("INSERT INTO cities VALUES (%s, %s, %s, %s, %s) ON CONFLICT DO NOTHING", [(*c, i) for i, c in enumerate(CITIES)])
+    # A show somebody has booked stays in the hall they chose their seats in.
+    cur.executemany("""UPDATE shows s SET model = v.model FROM venues v WHERE v.slug = s.venue AND v.slug = %s AND v.model <> %s AND s.model IS NULL
+                       AND EXISTS (SELECT 1 FROM orders WHERE show_id = s.id)""", [(v[0], v[6]) for v in VENUES if v[6]])
     cur.executemany("INSERT INTO venues VALUES (%s, %s, %s, %s, %s, %s, %s) ON CONFLICT (slug) DO UPDATE SET name = excluded.name, model = excluded.model, area = excluded.area",
                     [(*v[:6], v[6] or (f"{v[1]}-{v[5]}" if f"{v[1]}-{v[5]}" in STADIUMS else None)) for v in VENUES])
     cur.executemany(
@@ -213,13 +223,13 @@ def seed(db):
     cur.execute("DELETE FROM shows s USING venues v WHERE v.slug = s.venue AND v.slug <> ALL(%(known)s) AND NOT EXISTS (SELECT 1 FROM orders WHERE show_id = s.id)", gone)
     cur.execute("DELETE FROM venues v WHERE v.slug <> ALL(%(known)s) AND NOT EXISTS (SELECT 1 FROM shows WHERE venue = v.slug)", gone)
     # Half a million seats take seconds to load, so only do it when a ground, or the way seats are named, has changed.
-    drawing = "".join([json.dumps(STADIUMS), (HALLS / "cinema.json").read_text(), Path(__file__).read_text()])
+    drawing = "".join([json.dumps(STADIUMS), *((HALLS / f"{m}.json").read_text() for m in CINEMA_HALLS), Path(__file__).read_text()])
     mark = hashlib.sha256(drawing.encode()).hexdigest()
     if cur.execute("SELECT obj_description('seats'::regclass) AS mark").fetchone()["mark"] == mark:
         return
     cur.execute("CREATE TEMP TABLE drawn (LIKE seats) ON COMMIT DROP")
     with cur.copy("COPY drawn FROM STDIN") as copy:
-        for seat in chain(hall_seats("cinema"), *map(stadium_seats, STADIUMS)):
+        for seat in chain(*map(hall_seats, CINEMA_HALLS), *map(stadium_seats, STADIUMS)):
             copy.write_row(seat)
     cur.execute("""INSERT INTO seats SELECT * FROM drawn ON CONFLICT (model, seat) DO UPDATE SET section = excluded.section, price = excluded.price
                    WHERE (seats.section, seats.price) IS DISTINCT FROM (excluded.section, excluded.price)""")
@@ -269,6 +279,6 @@ def add_shows(db, today: date, real: list[tuple[str, str]] = ()):
                ON CONFLICT DO NOTHING""",
             (slug, venue, datetime.combine(match_day(slug, ahead, today), at, IST), price,
              datetime.combine(today + timedelta(days=max(2, ahead - 5)), time(10, 0), IST), slug))
-    # Seats open as soon as the ground can be drawn, and the listing shows its real cheapest price.
-    cur.execute("""UPDATE shows s SET on_sale_at = NULL, price_from = p.price FROM venues v JOIN (SELECT model, min(price) AS price FROM seats GROUP BY model) p USING (model)
-                   WHERE v.slug = s.venue AND v.kind <> 'cinema' AND (s.on_sale_at, s.price_from) IS DISTINCT FROM (NULL, p.price)""")
+    # Seats open as soon as the venue can be drawn, and the listing shows its real cheapest price.
+    cur.execute("""UPDATE shows s SET on_sale_at = NULL, price_from = p.price FROM venues v, (SELECT model, min(price) AS price FROM seats GROUP BY model) p
+                   WHERE v.slug = s.venue AND p.model = coalesce(s.model, v.model) AND (s.on_sale_at, s.price_from) IS DISTINCT FROM (NULL, p.price)""")

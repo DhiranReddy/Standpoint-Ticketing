@@ -305,6 +305,8 @@ function usePlace({ hall, seats, seated, near }: Pick<Props, "hall" | "seats" | 
   return useMemo(() => {
     const room = seats[seats.length - 1];
     const wide = Math.max(...seats.map((s) => s.x));
+    // The opening view was framed for a hall 7.3 m to its end seats. Others step back or in to match.
+    const k = wide / 7.3;
     return {
       key: seated?.id ?? (near ? `near ${near.id}` : ""),
       limit: seated ? [2.9, 1.1] : near ? [wide, room.z] : [0.42, 0.24],
@@ -327,9 +329,9 @@ function usePlace({ hall, seats, seated, near }: Pick<Props, "hall" | "seats" | 
           return 44;
         } else {
                 // A tall window sees more floor, so step in and down to keep its front edge out of shot.
-          aim.set(0, tall ? 3.6 : 3.1, room.z * 0.55);
-          const r = room.z * 0.55 + (tall ? 3.3 : 5.8);
-          pos.set(-Math.sin(s.x) * r, (tall ? 4.7 : 6.3) - s.y * 11, aim.z - Math.cos(s.x) * r);
+          aim.set(0, (tall ? 3.6 : 3.1) * k, room.z * 0.55);
+          const r = room.z * 0.55 + (tall ? 3.3 : 5.8) * k;
+          pos.set(-Math.sin(s.x) * r, ((tall ? 4.7 : 6.3) - s.y * 11) * k, aim.z - Math.cos(s.x) * r);
           return tall ? 68 : 58;
         }
       },
@@ -341,7 +343,7 @@ function usePlace({ hall, seats, seated, near }: Pick<Props, "hall" | "seats" | 
 }
 
 function Scene(props: Props) {
-  const bake = use(loadBake("cinema"));
+  const bake = use(loadBake(props.hall.id));
   return (
     <>
       <Room bake={bake} hall={props.hall} media={props.media} stills={props.stills} />
@@ -354,8 +356,8 @@ export default function Hall3D(props: Props) {
   const [ready, setReady] = useState(false);
   const place = usePlace(props);
   useEffect(() => {
-    loadBake("cinema").then(() => setReady(true));
-  }, []);
+    loadBake(props.hall.id).then(() => setReady(true));
+  }, [props.hall.id]);
   return (
     <>
       <Canvas dpr={[1, 2]} gl={{ antialias: true, powerPreference: "high-performance" }} camera={{ near: 0.08, far: 60 }} style={{ touchAction: "none" }} onCreated={({ gl }) => (gl.toneMappingExposure = 1.25)}>

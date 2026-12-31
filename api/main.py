@@ -311,7 +311,7 @@ def listings(city: str, db: Db, kind: Literal["movie", "cricket", "football", "r
 @app.get("/api/shows/{show_id}")
 def show(show_id: int, db: Db):
     row = db.execute(
-        """SELECT s.id, s.starts_at, s.format, s.on_sale_at, s.starts_at < now() AS started, v.name AS venue, v.local_name AS venue_local, v.area, v.model,
+        """SELECT s.id, s.starts_at, s.format, s.on_sale_at, s.starts_at < now() AS started, v.name AS venue, v.local_name AS venue_local, v.area, coalesce(s.model, v.model) AS model,
                   c.slug AS city, c.name AS city_name, c.lang, e.slug AS event, e.kind, e.title, e.language, e.certificate, e.minutes, e.stills, e.trailer
            FROM shows s JOIN venues v ON v.slug = s.venue JOIN cities c ON c.slug = v.city JOIN events e ON e.slug = s.event WHERE s.id = %s""",
         (show_id,)).fetchone()
@@ -383,7 +383,7 @@ def seat_status(show_id: int, db: Db, user: Visitor):
 
 def model_on_sale(db, show_id: int) -> str:
     s = db.execute(
-        """SELECT v.model, s.starts_at > now() AND (s.on_sale_at IS NULL OR s.on_sale_at <= now()) AS open
+        """SELECT coalesce(s.model, v.model) AS model, s.starts_at > now() AND (s.on_sale_at IS NULL OR s.on_sale_at <= now()) AS open
            FROM shows s JOIN venues v ON v.slug = s.venue WHERE s.id = %s""", (show_id,)).fetchone()
     if not s:
         raise HTTPException(404, "That show doesn't exist.")
@@ -420,7 +420,7 @@ def hold(show_id: int, ask: Ask, db: Db, user: Member):
 @app.get("/api/orders")
 def orders(db: Db, user: Member):
     rows = db.execute(
-        """SELECT o.*, e.title, e.slug AS event, s.starts_at, v.name AS venue, v.local_name AS venue_local, v.area, v.model, c.lang
+        """SELECT o.*, e.title, e.slug AS event, s.starts_at, v.name AS venue, v.local_name AS venue_local, v.area, coalesce(s.model, v.model) AS model, c.lang
            FROM orders o JOIN shows s ON s.id = o.show_id JOIN venues v ON v.slug = s.venue JOIN cities c ON c.slug = v.city JOIN events e ON e.slug = s.event
            WHERE o.user_id = %s AND o.state IN ('paid', 'refund_due', 'refunded') ORDER BY s.starts_at < now(), abs(extract(epoch FROM s.starts_at - now()))""",
         (user["id"],)).fetchall()

@@ -7,7 +7,7 @@ import Foot from "@/components/foot";
 import TopBar from "@/components/top-bar";
 import { getCity, getOrders, getUser, type Bought } from "@/lib/api";
 import { clock, longDay, rupees } from "@/lib/when";
-import { cinema, PAPER } from "@/venues/cinema";
+import { HALLS, PAPER } from "@/venues/cinema";
 import { SEAT_PAPER, STADIUMS } from "@/venues/stadiums";
 
 export const metadata: Metadata = { title: "Your tickets", robots: { index: false } };
@@ -17,7 +17,7 @@ function describe(model: string | null, seat: string) {
   const [code, block, place] = seat.split("-");
   const stand = model ? STADIUMS[model]?.stands.find((t) => t.code === code) : undefined;
   if (stand) return { big: place, kind: `${stand.name}, block ${block}`, paper: SEAT_PAPER[stand.banks[0].seats[0][0]] };
-  const kind = cinema.sections.find((s) => s.rows.includes(seat.replace(/\d+/, "")))!.name;
+  const kind = HALLS[model ?? "cinema"].sections.find((s) => s.rows.includes(seat.replace(/\d+/, "")))!.name;
   return { big: seat, kind, paper: PAPER[kind] };
 }
 

@@ -62,6 +62,8 @@ CREATE TABLE IF NOT EXISTS shows (
   on_sale_at timestamptz,
   UNIQUE (venue, starts_at, format)
 );
+-- Set when the cinema has since moved to another hall. NULL means the one its venue has now.
+ALTER TABLE shows ADD COLUMN IF NOT EXISTS model text;
 CREATE INDEX IF NOT EXISTS shows_when ON shows (starts_at);
 
 -- ---- Booking ----

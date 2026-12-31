@@ -20,8 +20,8 @@ def show(api):
     with main.pool.connection() as db:
         main.catalogue.add_shows(db, main.today())
         return db.execute(
-            """SELECT s.id FROM shows s JOIN events e ON e.slug = s.event
-               WHERE e.kind = 'movie' AND s.starts_at > now() + interval '1 hour' ORDER BY s.id LIMIT 1""").fetchone()["id"]
+            """SELECT s.id FROM shows s JOIN venues v ON v.slug = s.venue
+               WHERE v.model = 'cinema' AND s.model IS NULL AND s.starts_at > now() + interval '1 hour' ORDER BY s.id LIMIT 1""").fetchone()["id"]
 
 
 class Calls(list):

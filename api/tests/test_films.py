@@ -70,7 +70,7 @@ def test_films_in_theatres_take_over_the_week(api, week):
 def test_a_booked_show_never_changes_film(api, week):
     sid = api.get("/api/cities/bengaluru").json()["events"][0]["venues"][0]["shows"][0]["id"]
     before = api.get(f"/api/shows/{sid}").json()["event"]
-    assert hold(api, sid, buyer(), "H11").status_code == 201
+    assert hold(api, sid, buyer(), "A1").status_code == 201
     week()
     assert api.get(f"/api/shows/{sid}").json()["event"] == before
 

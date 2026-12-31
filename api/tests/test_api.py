@@ -258,6 +258,38 @@ def test_filling_the_week_twice_adds_nothing(api):
         assert db.execute("SELECT count(*) AS n FROM shows").fetchone()["n"] > n
 
 
+def test_cinemas_get_a_hall_of_their_own_size(api):
+    halls = {v[0]: v[6] for v in main.catalogue.VENUES if v[5] == "cinema"}
+    assert halls["pvr-directors-cut-brigade-road-bengaluru"] == "cinema_small"
+    assert halls["sandhya-70mm-rtc-x-roads-hyderabad"] == "cinema_large"
+    assert halls["pvr-orion-mall-rajajinagar-bengaluru"] == "cinema"
+    # A name in the lists that no cinema has would quietly do nothing.
+    assert main.catalogue.SMALL | main.catalogue.LARGE <= {name for halls in main.catalogue.CINEMAS.values() for name, _ in halls}
+    with main.pool.connection() as db:
+        main.catalogue.add_shows(db, main.today())
+        sizes = {r["model"]: r["n"] for r in db.execute("SELECT model, count(*) AS n FROM seats WHERE model LIKE 'cinema%' GROUP BY model")}
+        assert sizes == {"cinema": 243, "cinema_small": 89, "cinema_large": 396}
+        wrong = db.execute("""SELECT count(*) AS n FROM shows s JOIN venues v ON v.slug = s.venue
+                              WHERE s.price_from <> (SELECT min(price) FROM seats WHERE model = coalesce(s.model, v.model))""").fetchone()["n"]
+        assert wrong == 0, "the listing shows the hall's real cheapest price"
+
+
+def test_a_booked_show_keeps_the_hall_it_was_booked_in(api, people):
+    """When a cinema gets a different hall, M16 may not exist there. Shows nobody booked just move."""
+    sign_in(api)
+    with main.pool.connection() as db:
+        db.execute("UPDATE venues SET model = 'cinema' WHERE slug = 'maison-pvr-bandra-kurla-complex-mumbai'")
+        booked, free = [db.execute("""INSERT INTO shows (event, venue, starts_at, format, price_from)
+                                      VALUES ('carrom', 'maison-pvr-bandra-kurla-complex-mumbai', now() + interval '3 days' + random() * interval '1 day', '2D', 180) RETURNING id""").fetchone()["id"] for _ in range(2)]
+    assert api.post(f"/api/shows/{booked}/hold", json={"seats": ["M16"]}).status_code == 201
+    with main.pool.connection() as db:
+        main.catalogue.seed(db)
+    hall = lambda show: api.get(f"/api/shows/{show}").json()["model"]  # noqa: E731
+    assert (hall(booked), hall(free)) == ("cinema", "cinema_small")
+    assert api.post(f"/api/shows/{booked}/hold", json={"seats": ["M15"]}).status_code == 201
+    assert api.post(f"/api/shows/{free}/hold", json={"seats": ["M15"]}).status_code == 422
+
+
 def test_seats_are_loaded_again_only_when_a_ground_changes(api, monkeypatch):
     drawn = []
     real = main.catalogue.stadium_seats

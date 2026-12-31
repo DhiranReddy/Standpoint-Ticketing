@@ -3,7 +3,7 @@ import Link from "next/link";
 import SeatPicker from "@/components/seat-picker";
 import { getSeats, getShow } from "@/lib/api";
 import { clock, length, longDay, shortDay } from "@/lib/when";
-import { cinema } from "@/venues/cinema";
+import { HALLS } from "@/venues/cinema";
 import { STADIUMS } from "@/venues/stadiums";
 
 export async function generateMetadata({ params }: PageProps<"/show/[id]">): Promise<Metadata> {
@@ -20,8 +20,9 @@ export default async function ShowPage({ params, searchParams }: PageProps<"/sho
   const s = await getShow((await params).id);
   const back = `/in/${s.city}?kind=${s.kind}`;
   const stadium = s.model ? STADIUMS[s.model] : undefined;
+  const hall = s.model ? HALLS[s.model] : undefined;
   const waits = !!s.on_sale_at && new Date(s.on_sale_at) > new Date();
-  if (s.started || waits || (s.model !== "cinema" && !stadium)) {
+  if (s.started || waits || (!hall && !stadium)) {
     return (
       <main className="grid min-h-dvh place-items-center p-6">
         <div className="max-w-md">
@@ -40,7 +41,7 @@ export default async function ShowPage({ params, searchParams }: PageProps<"/sho
     <SeatPicker
       status={await getSeats(String(s.id))}
       asked={typeof asked === "string" ? asked.split(",") : []}
-      house={stadium ? { stadium: { ...stadium, name: s.venue }, start: s.starts_at } : { hall: { ...cinema, name: s.venue } }}
+      house={stadium ? { stadium: { ...stadium, name: s.venue }, start: s.starts_at } : { hall: { ...hall!, name: s.venue } }}
       show={{
         id: s.id,
         film: s.title,

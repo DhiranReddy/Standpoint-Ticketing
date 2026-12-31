@@ -358,7 +358,7 @@ function Picker({ house, show, status: opening, asked }: Props) {
       A demo with test payments: the {stadium.circuit ? "race" : "fixture"}, times and prices are made up, and tickets won&apos;t get you in. Stands and roofs follow the real {about.word}. Rows, seat numbers and shade times are approximate. Map data ©{" "}
       <a href="https://www.openstreetmap.org/copyright" className="underline">OpenStreetMap</a> contributors.
     </p>
-  ) : <p className="mt-2 text-xs">A demo with test payments: showtimes and prices are made up, and tickets won&apos;t get you in. The hall is one we drew, not this cinema&apos;s own.</p>;
+  ) : <p className="mt-2 text-xs">A demo with test payments: showtimes and prices are made up, and tickets won&apos;t get you in. The hall&apos;s shape, size and seats are our estimate, not this cinema&apos;s own plan.</p>;
 
   const tab = (on: boolean) => `min-h-11 border-b-2 text-base ${on ? "border-ivory text-white" : "border-transparent text-neutral-300 hover:text-white"}`;
 
