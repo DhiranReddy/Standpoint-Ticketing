@@ -7,29 +7,26 @@
  "blockWidth": 15,
  "place": {"lat": 17.446236, "lon": 78.344131},
  "stretch": {"along": 179, "by": 41},
- "field": {"radius": 50, "rope": 0, "turn": -1, "pitch": [105, 68], "track": [84.39, 36.5]},
+ "field": {"radius": 59, "rope": 0, "turn": -1, "pitch": [105, 68], "track": [84.39, 36.5]},
  "wall": {"radius": 93},
  "steel": "#8d5b48",
  "mast": "#b9bcbc",
  "stands": [
-  {"code": "VF", "name": "West VIP Front", "from": 234.38, "to": 257.0, "price": 1500, "banks": [{"r": 53.5, "y": 1.2, "pitch": 0.85, "rise": 0.3, "seats": [["red", 11]]}]},
-  {"code": "V", "name": "West VIP", "from": 234.38, "to": 257.0, "price": 1200, "banks": [{"r": 64.5, "y": 6.4, "pitch": 0.85, "rise": 0.42, "seats": [["red", 6], ["cream", 11]]}]},
-  {"code": "OF", "name": "West Lounge Front", "from": 258.02, "to": 282.04, "price": 3000, "banks": [{"r": 53.5, "y": 1.2, "pitch": 0.85, "rise": 0.3, "seats": [["red", 11]]}]},
-  {"code": "O", "name": "West Lounge", "from": 258.02, "to": 282.04, "price": 2400, "banks": [{"r": 64.5, "y": 6.4, "pitch": 0.85, "rise": 0.42, "seats": [["red", 6], ["cream", 11]]}]},
-  {"code": "PF", "name": "West Premium Front", "from": 283.08, "to": 305.39, "price": 1200, "banks": [{"r": 53.5, "y": 1.2, "pitch": 0.85, "rise": 0.3, "seats": [["red", 11]]}]},
-  {"code": "P", "name": "West Premium", "from": 283.08, "to": 305.39, "price": 950, "banks": [{"r": 64.5, "y": 6.4, "pitch": 0.85, "rise": 0.42, "seats": [["red", 6], ["cream", 11]]}]},
-  {"code": "NF", "name": "North Block Front", "from": 306.28, "to": 413.5, "price": 300, "banks": [{"r": 53.5, "y": 1.2, "pitch": 0.85, "rise": 0.3, "seats": [["red", 11]]}]},
-  {"code": "N", "name": "North Block", "from": 306.28, "to": 413.5, "price": 250, "banks": [{"r": 64.5, "y": 6.4, "pitch": 0.85, "rise": 0.42, "seats": [["red", 6], ["cream", 11]]}]},
-  {"code": "E1F", "name": "East Stand North Front", "from": 54.38, "to": 86.04, "price": 400, "banks": [{"r": 53.5, "y": 1.2, "pitch": 0.85, "rise": 0.3, "seats": [["red", 11]]}]},
-  {"code": "E1", "name": "East Stand North", "from": 54.38, "to": 86.04, "price": 300, "banks": [{"r": 64.5, "y": 6.4, "pitch": 0.85, "rise": 0.42, "seats": [["red", 6], ["cream", 11]]}]},
-  {"code": "E2F", "name": "East Stand South Front", "from": 93.94, "to": 125.39, "price": 400, "banks": [{"r": 53.5, "y": 1.2, "pitch": 0.85, "rise": 0.3, "seats": [["red", 11]]}]},
-  {"code": "E2", "name": "East Stand South", "from": 93.94, "to": 125.39, "price": 300, "banks": [{"r": 64.5, "y": 6.4, "pitch": 0.85, "rise": 0.42, "seats": [["red", 6], ["cream", 11]]}]},
-  {"code": "SF", "name": "South Block Front", "from": 126.28, "to": 233.5, "price": 300, "banks": [{"r": 53.5, "y": 1.2, "pitch": 0.85, "rise": 0.3, "seats": [["red", 11]]}]},
-  {"code": "S", "name": "South Block", "from": 126.28, "to": 233.5, "price": 250, "banks": [{"r": 64.5, "y": 6.4, "pitch": 0.85, "rise": 0.42, "seats": [["red", 6], ["cream", 11]]}]}
+  {"code": "V", "name": "West VIP", "from": 237.44, "to": 258.27, "price": 1500, "banks": [{"r": 62.6, "y": 1.2, "pitch": 0.87, "rise": 0.34, "seats": [["red", 12]]}]},
+  {"code": "O", "name": "West Lounge", "from": 259.18, "to": 280.66, "price": 3000, "banks": [{"r": 62.6, "y": 1.2, "pitch": 0.87, "rise": 0.34, "seats": [["red", 12]]}]},
+  {"code": "P", "name": "West Premium", "from": 281.59, "to": 302.43, "price": 1200, "banks": [{"r": 62.6, "y": 1.2, "pitch": 0.87, "rise": 0.34, "seats": [["red", 12]]}]},
+  {"code": "NF", "name": "North Block Front", "from": 303.36, "to": 416.51, "price": 300, "banks": [{"r": 62.6, "y": 1.2, "pitch": 0.87, "rise": 0.3, "seats": [["green", 9]]}]},
+  {"code": "N", "name": "North Block", "from": 303.36, "to": 416.51, "price": 250, "banks": [{"r": 73.4, "y": 5.2, "pitch": 0.92, "rise": 0.42, "seats": [["green", 12]]}]},
+  {"code": "E1F", "name": "East Stand North Front", "from": 57.44, "to": 89.62, "price": 400, "banks": [{"r": 62.6, "y": 1.2, "pitch": 0.87, "rise": 0.3, "seats": [["red", 9]]}]},
+  {"code": "E1", "name": "East Stand North", "from": 57.44, "to": 89.62, "price": 300, "banks": [{"r": 73.4, "y": 5.2, "pitch": 0.92, "rise": 0.42, "seats": [["red", 12]]}]},
+  {"code": "E2F", "name": "East Stand South Front", "from": 90.15, "to": 122.43, "price": 400, "banks": [{"r": 62.6, "y": 1.2, "pitch": 0.87, "rise": 0.3, "seats": [["red", 9]]}]},
+  {"code": "E2", "name": "East Stand South", "from": 90.15, "to": 122.43, "price": 300, "banks": [{"r": 73.4, "y": 5.2, "pitch": 0.92, "rise": 0.42, "seats": [["red", 12]]}]},
+  {"code": "SF", "name": "South Block Front", "from": 123.36, "to": 236.51, "price": 300, "banks": [{"r": 62.6, "y": 1.2, "pitch": 0.87, "rise": 0.3, "seats": [["blue", 9]]}]},
+  {"code": "S", "name": "South Block", "from": 123.36, "to": 236.51, "price": 250, "banks": [{"r": 73.4, "y": 5.2, "pitch": 0.92, "rise": 0.42, "seats": [["blue", 12]]}]}
  ],
  "roofs": [
-  {"from": 93.94, "to": 446.04, "look": "pale", "tint": "#c98f78", "line": [[62, 21.5], [76, 20.6], [91, 17]]}
+  {"from": 96.1, "to": 443.69, "look": "pale", "tint": "#c98f78", "line": [[62, 18], [76, 17.4], [91, 14.5]]}
  ],
  "masts": [[74, -88, 46], [74, 88, 46], [-74, 88, 46], [-74, -88, 46]],
- "seats": 28534
+ "seats": 21779
 }

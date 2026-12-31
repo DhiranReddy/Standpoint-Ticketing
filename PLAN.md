@@ -44,7 +44,8 @@ Details: [docs/plan-week-1-cinema.md](docs/plan-week-1-cinema.md)
 
 ## Still to improve
 
-- [ ] Delhi cricket has a third fewer seats than published, and Hyderabad football over half as many again
+- [x] Recount Delhi cricket and Hyderabad football from satellite views and photos
+- [ ] Delhi cricket is still at least 19% short of the published figures, which disagree with each other
 - [ ] Every cinema uses the same hall model
 - [ ] Forgotten passwords: needs an email service, so it waits for launch
 

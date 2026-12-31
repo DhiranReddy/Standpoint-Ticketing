@@ -29,17 +29,22 @@ Published figures are from each stadium's Wikipedia page, read on 31 December 20
 | Hyderabad cricket | Rajiv Gandhi International | 40,919 | [39,200 for matches, 55,000 by design](https://en.wikipedia.org/wiki/Rajiv_Gandhi_International_Cricket_Stadium) | +4% |
 | Chennai cricket | M. A. Chidambaram Stadium | 34,625 | [38,200](https://en.wikipedia.org/wiki/M._A._Chidambaram_Stadium) | -9% |
 | Mumbai cricket | Wankhede Stadium | 30,599 | [33,100](https://en.wikipedia.org/wiki/Wankhede_Stadium) | -8% |
-| Delhi cricket | Arun Jaitley Stadium | 27,131 | [41,000](https://en.wikipedia.org/wiki/Arun_Jaitley_Cricket_Stadium) | -34% |
+| Delhi cricket | Arun Jaitley Stadium | 28,378 | [41,000](https://en.wikipedia.org/wiki/Arun_Jaitley_Cricket_Stadium) | -31% |
 | Kolkata cricket | Eden Gardens | 60,554 | [68,000](https://en.wikipedia.org/wiki/Eden_Gardens) | -11% |
 | Kochi cricket and football | Jawaharlal Nehru Stadium, Kochi | 40,473 | [41,000](https://en.wikipedia.org/wiki/Jawaharlal_Nehru_Stadium_(Kochi)) | -1% |
 | Bengaluru football | Sree Kanteerava Stadium | 26,632 | [25,810](https://en.wikipedia.org/wiki/Sree_Kanteerava_Stadium) | +3% |
-| Hyderabad football | G. M. C. Balayogi Stadium | 28,534 | [18,000](https://en.wikipedia.org/wiki/G._M._C._Balayogi_Athletic_Stadium) | +59% |
+| Hyderabad football | G. M. C. Balayogi Stadium | 21,779 | [18,000](https://en.wikipedia.org/wiki/G._M._C._Balayogi_Athletic_Stadium) | +21% |
 | Chennai football | Jawaharlal Nehru Stadium, Chennai | 43,510 | [40,000](https://en.wikipedia.org/wiki/Jawaharlal_Nehru_Stadium_(Chennai)) | +9% |
 | Mumbai football | Mumbai Football Arena | 6,490 | [7,000](https://en.wikipedia.org/wiki/Mumbai_Football_Arena) | -7% |
 | Delhi football | Jawaharlal Nehru Stadium, Delhi | 58,240 | [60,254](https://en.wikipedia.org/wiki/Jawaharlal_Nehru_Stadium,_Delhi) | -3% |
 | Kolkata football | Salt Lake Stadium | 67,519 | [68,000](https://en.wikipedia.org/wiki/Salt_Lake_Stadium) | -1% |
 
-**The two that don't fit:** Delhi cricket has about a third fewer seats than published, so its stands must be deeper or taller than we drew them. Hyderabad football has over half as many again as published, so its rows are probably too many or too tightly packed. Both keep the measured outline.
+**The two that don't fit:** both were redrawn from rows counted in satellite views, with photos for the floors hidden from above. We did not pad or trim either one to reach a published total, because the published totals disagree with each other.
+
+- **Delhi cricket, 28,378.** Published figures run from [35,200](https://cricket.one/arun-jaitley-stadium-delhi/arun-jaitley-stadium/651c0583ef3968cb520d7643) through [37,499](https://www.webjosh.com/article/2023-odi-world-cup-venues-arun-jaitley-stadium-%E2%80%94-capacity-pitch-info-and-areas-that-need-attention-premium-1695731454-18118) to [41,000](https://en.wikipedia.org/wiki/Arun_Jaitley_Cricket_Stadium), and some reports say 48,000 or 55,000. Ours is 19% short of the lowest and 31% short of the 41,000 in the table. We don't know where the rest are.
+- **Hyderabad football, 21,779.** Published figures are [18,000](https://en.wikipedia.org/wiki/G._M._C._Balayogi_Athletic_Stadium) and [30,000](https://www.telangana360.com/2026/05/gachibowli-stadium.html). Ours falls between them.
+
+Seats are 0.5 m apart at both. That is [FIFA's recommended minimum](https://publications.fifa.com/fr/football-stadiums-guidelines/technical-guideline/stadium-guidelines/seating-and-standing-areas), not a measurement of these grounds.
 
 ## Ground by ground
 
@@ -51,11 +56,11 @@ Numbers in the second column are OpenStreetMap way ids.
 | Hyderabad cricket | [121391182](https://www.openstreetmap.org/way/121391182) | Fan and ticket plans, the state association's photos | Row counts |
 | Chennai cricket | [29267109](https://www.openstreetmap.org/way/29267109) | Published plan with seat counts, photos | Row counts in the new stands |
 | Mumbai cricket | [511774445](https://www.openstreetmap.org/way/511774445) | Press seating plans, aerial photos | Heights of the levels |
-| Delhi cricket | [464253925](https://www.openstreetmap.org/way/464253925) and its stands | Ticket plans, drone video | Seat total, see above |
+| Delhi cricket | [464253925](https://www.openstreetmap.org/way/464253925) and its stands | Rows counted from satellite views, ticket plans, photos, drone video | Rows on the floors hidden from above, rows on the south-west lawn, and the seat total |
 | Kolkata cricket | [260798698](https://www.openstreetmap.org/way/260798698) | Block maps, drone video, aerial photos | Block edges, moved a few degrees to meet the roofs |
 | Kochi, both | [37768684](https://www.openstreetmap.org/way/37768684), [363018492](https://www.openstreetmap.org/way/363018492) | Kerala Blasters' ticket page, StadiumDB | Upper tier rows |
 | Bengaluru football | Satellite | Bengaluru FC's seating page, BookMyShow | Outline, good to about 5 m |
-| Hyderabad football | [116087827](https://www.openstreetmap.org/way/116087827), [665330878](https://www.openstreetmap.org/way/665330878) | Hyderabad FC ticket plan, aerial photos | Seat total, and which long side is the VIP one (we assumed west) |
+| Hyderabad football | [116087827](https://www.openstreetmap.org/way/116087827), [665330878](https://www.openstreetmap.org/way/665330878) | Rows counted from satellite views, Hyderabad FC ticket plan, photos | Seat total |
 | Chennai football | [1241304916](https://www.openstreetmap.org/way/1241304916) | Ticket plan, aerial photos | Which side block A is on (we assumed west) |
 | Mumbai football | [74865707](https://www.openstreetmap.org/way/74865707), [27055029](https://www.openstreetmap.org/way/27055029) | Mumbai City FC's guides | Order of the stand names |
 | Delhi football | [243329149](https://www.openstreetmap.org/way/243329149) | The roof architects gmp, Punjab FC's gate map | Row counts |

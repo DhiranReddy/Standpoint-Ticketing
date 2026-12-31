@@ -140,24 +140,35 @@ def mumbai_cricket():
 
 
 def delhi_cricket():
-    # Separate buildings, none of them with a roof, and open lawn beside the old clubhouse.
+    # Separate buildings, none of them with a roof. Rows of the open tiers are counted from satellite views; the floors
+    # under them can't be seen from above, so those come from photos. Hill A and Hill B are the red stand and the lawn.
+    east, west, ne, mid, nw, club, old = (25, 102), (229, 286), (342, 383.5), (329, 341), (301, 328), (212, 228), (147, 168)
     stands = [
-        stand("EG", "East Ground Floor", (25, 102), 1250, bank(75, 1.3, 0.8, 0.28, ("blue", 24))),
-        stand("ES", "East Upper Floor", (25, 102), 900, bank(94.5, 11.4, 0.86, 0.42, ("green", 24))),
-        stand("NEG", "North Ground Floor", (347, 383.5), 1500, bank(75, 1.3, 0.8, 0.28, ("blue", 11))),
-        stand("NE2", "North Second Floor", (347, 383.5), 2500, bank(81, 6.6, 0.85, 0.34, ("blue", 6))),
-        stand("NE3", "North Third Floor", (347, 383.5), 1100, bank(84, 11.4, 0.85, 0.44, ("green", 8))),
-        stand("NWG", "North-West Ground Floor", (301, 346), 1500, bank(75, 1.3, 0.8, 0.28, ("blue", 9))),
-        stand("NW2", "North-West Second Floor", (301, 346), 2500, bank(79, 6.2, 0.85, 0.34, ("blue", 5))),
-        stand("NW3", "North-West Third Floor", (301, 346), 1100, bank(81, 10.8, 0.85, 0.44, ("green", 7))),
-        stand("WG", "West Ground Floor", (229, 286), 1250, bank(75, 1.3, 0.8, 0.28, ("blue", 24))),
-        stand("WS", "West Upper Floor", (229, 286), 900, bank(94.5, 11.4, 0.86, 0.42, ("green", 22))),
-        stand("P1", "Pavilion", (212, 228), 6000, bank(75, 1.3, 0.85, 0.3, ("blue", 10))),
-        stand("P2", "Pavilion Boxes", (212, 228), 9000, bank(86, 7.2, 0.95, 0.3, ("blue", 4))),
-        stand("P3", "Pavilion Terrace", (212, 228), 4000, bank(90, 12, 0.9, 0.42, ("blue", 12))),
-        stand("O1", "Old Clubhouse", (147, 168), 3500, bank(75, 1.3, 0.85, 0.3, ("cream", 11))),
-        stand("O2", "Old Clubhouse Balcony", (147, 168), 5000, bank(85.5, 7, 0.95, 0.32, ("cream", 6))),
+        stand("EG", "East Ground Floor", east, 1250, bank(75, 1.3, 0.9, 0.3, ("blue", 12)), bank(87.3, 5.3, 0.9, 0.36, ("blue", 9))),
+        stand("EF", "East First Floor", east, 1100, bank(93.5, 10.4, 0.85, 0.4, ("orange", 9))),
+        stand("ES", "East Second Floor", east, 900, bank(95.2, 14.4, 0.9, 0.42, ("green", 9)), bank(104.4, 18.6, 0.9, 0.42, ("green", 8))),
+        stand("NEG", "North-East Ground Floor", ne, 1500, bank(75, 1.3, 0.8, 0.28, ("blue", 11))),
+        stand("NE1", "North-East First Floor", ne, 2000, bank(80, 6.3, 0.85, 0.34, ("orange", 5))),
+        stand("NE2", "North-East Second Floor", ne, 2500, bank(81.5, 10, 0.85, 0.36, ("orange", 6))),
+        stand("NE3", "North-East Third Floor", ne, 1100, bank(83, 13.9, 0.85, 0.44, ("green", 8))),
+        stand("NC2", "North Centre Second Floor", mid, 3000, bank(80, 10, 0.85, 0.36, ("orange", 4))),
+        stand("NC3", "North Centre Third Floor", mid, 1500, bank(81.5, 13.9, 0.85, 0.44, ("orange", 5))),
+        stand("NWG", "North-West Ground Floor", nw, 1500, bank(75, 1.3, 0.8, 0.28, ("blue", 9))),
+        stand("NW1", "North-West First Floor", nw, 2000, bank(78.5, 5.8, 0.85, 0.34, ("orange", 5))),
+        stand("NW2", "North-West Second Floor", nw, 2500, bank(79.5, 9.6, 0.85, 0.36, ("orange", 5))),
+        stand("NW3", "North-West Third Floor", nw, 1100, bank(81, 13.4, 0.85, 0.44, ("green", 7))),
+        stand("WG", "West Ground Floor", west, 1250, bank(75.5, 1.3, 0.9, 0.3, ("blue", 17))),
+        stand("WB1", "West Boxes Lower", west, 7000, bank(91, 8, 0.95, 0.3, ("blue", 3))),
+        stand("WB2", "West Boxes Upper", west, 7000, bank(92, 11.6, 0.95, 0.3, ("blue", 3))),
+        stand("WS", "West Third Floor", west, 900, bank(94.8, 15.2, 0.92, 0.42, ("green", 15))),
+        stand("P1", "Pavilion", club, 6000, bank(75, 1.3, 0.85, 0.3, ("blue", 10))),
+        stand("P2", "Pavilion Boxes", club, 9000, bank(86, 7.2, 0.95, 0.3, ("blue", 4))),
+        stand("P3", "Pavilion Terrace", club, 4000, bank(90, 12, 0.9, 0.42, ("blue", 12))),
+        stand("O1", "Old Clubhouse", old, 3500, bank(75, 1.3, 0.85, 0.3, ("cream", 11))),
+        stand("O2", "Old Clubhouse Balcony", old, 5000, bank(85.5, 7, 0.95, 0.32, ("cream", 6))),
+        stand("O3", "Old Clubhouse Third Floor", old, 3000, bank(92, 13.5, 0.9, 0.42, ("cream", 7))),
         stand("HA", "Lawn Stand", (108, 133), 750, bank(75, 1.3, 0.8, 0.34, ("red", 20))),
+        stand("HB", "South-West Lawn", (173, 205), 600, bank(76, 1, 1, 0.12, ("green", 24))),
     ]
     return {
         "place": {"lat": 28.637776, "lon": 77.243094}, "field": {"radius": 72, "rope": 66, "turn": -20}, "wall": {"radius": 118},
@@ -243,17 +254,20 @@ def bengaluru_football():
 
 
 def hyderabad_football():
-    span = compass(179, 41, 50, 75)
-    parts = (("V", "West VIP", (236, 257), 1500), ("O", "West Lounge", (258, 282), 3000), ("P", "West Premium", (283, 304), 1200), ("N", "North Block", (305, 415), 300),
-             ("E1", "East Stand North", (56, 86), 400), ("E2", "East Stand South", (94, 124), 400), ("S", "South Block", (125, 235), 300))
-    stands = []
-    for code, name, at, price in parts:
-        stands += [stand(f"{code}F", f"{name} Front", span(*at), price, bank(53.5, 1.2, 0.85, 0.3, ("red", 11))),
-                   stand(code, name, span(*at), round(price * 0.8 / 50) * 50, bank(64.5, 6.4, 0.85, 0.42, ("red", 6), ("cream", 11)))]
+    # Rows are counted from above, through the gap in the east roof: nine, a walkway, then twelve. The pavilion on the
+    # west has one bank of seats in front of a windowed wall. Green north, red east, blue south, as the photos show.
+    span = compass(179, 41, 59, 75)
+    front = lambda ink: bank(62.6, 1.2, 0.87, 0.3, (ink, 9))  # noqa: E731
+    back = lambda ink: bank(73.4, 5.2, 0.92, 0.42, (ink, 12))  # noqa: E731
+    stands = [stand(code, name, span(*at), price, bank(62.6, 1.2, 0.87, 0.34, ("red", 12)))
+              for code, name, at, price in (("V", "West VIP", (236, 257), 1500), ("O", "West Lounge", (258, 282), 3000), ("P", "West Premium", (283, 304), 1200))]
+    for code, name, at, price, ink in (("N", "North Block", (305, 415), 300, "green"), ("E1", "East Stand North", (56, 89.7), 400, "red"),
+                                       ("E2", "East Stand South", (90.3, 124), 400, "red"), ("S", "South Block", (125, 235), 300, "blue")):
+        stands += [stand(f"{code}F", f"{name} Front", span(*at), price, front(ink)), stand(code, name, span(*at), round(price * 0.8 / 50) * 50, back(ink))]
     return {
-        "place": {"lat": 17.446236, "lon": 78.344131}, "stretch": {"along": 179, "by": 41}, "field": {"radius": 50, "rope": 0, "turn": -1, "pitch": [105, 68], "track": [84.39, 36.5]},
+        "place": {"lat": 17.446236, "lon": 78.344131}, "stretch": {"along": 179, "by": 41}, "field": {"radius": 59, "rope": 0, "turn": -1, "pitch": [105, 68], "track": [84.39, 36.5]},
         "wall": {"radius": 93}, "steel": "#8d5b48", "mast": "#b9bcbc", "stands": stands,
-        "roofs": [roof(span(94, 446), "pale", (62, 21.5), (76, 20.6), (91, 17), tint="#c98f78")], "masts": [[74, -88, 46], [74, 88, 46], [-74, 88, 46], [-74, -88, 46]],
+        "roofs": [roof(span(97, 443), "pale", (62, 18), (76, 17.4), (91, 14.5), tint="#c98f78")], "masts": [[74, -88, 46], [74, 88, 46], [-74, 88, 46], [-74, -88, 46]],
     }
 
 
