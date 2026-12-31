@@ -56,7 +56,7 @@ fake_razorpay.Handler.log_message = lambda *_: None
 threading.Thread(target=Money(("127.0.0.1", MONEY), fake_razorpay.Handler).serve_forever, daemon=True).start()
 folder = tempfile.mkdtemp(prefix="rush-")
 log = open(f"{folder}/api.log", "w")
-env = os.environ | {"DATABASE_URL": args.db, "TMDB_API_KEY": "", "RAZORPAY_KEY_ID": "rzp_test_local", "RAZORPAY_WEBHOOK_SECRET": SECRET, "RAZORPAY_API": f"http://127.0.0.1:{MONEY}/v1"}
+env = os.environ | {"DATABASE_URL": args.db, "TMDB_API_KEY": "", "PRESOLD": "0", "RAZORPAY_KEY_ID": "rzp_test_local", "RAZORPAY_WEBHOOK_SECRET": SECRET, "RAZORPAY_API": f"http://127.0.0.1:{MONEY}/v1"}
 # One port each, and buyers dealt out evenly, as a load balancer would. Sharing one port, a Mac gives most of the crowd to one worker.
 ports = range(PORT, PORT + args.workers)
 apis = [subprocess.Popen([sys.executable, "-m", "uvicorn", "main:app", "--port", str(p), "--no-access-log", "--timeout-keep-alive", "75"], cwd=ROOT / "api", env=env, stdout=log, stderr=log) for p in ports]
@@ -67,15 +67,15 @@ try:
         show = db.execute("SELECT s.id FROM shows s JOIN venues v ON v.slug = s.venue WHERE v.model = %s AND s.starts_at > now() + interval '1 hour' ORDER BY s.starts_at LIMIT 1", (args.ground,)).fetchone()[0]
         db.execute("UPDATE shows SET on_sale_at = NULL WHERE id = %s", (show,))
         tokens = [secrets.token_urlsafe(24) for _ in range(args.buyers)]
-        # Signed in beforehand, as people are before a big sale. Hashing 5,000 passwords is a different test.
-        ids = [r[0] for r in db.execute("INSERT INTO users (name, email, password) SELECT 'Buyer ' || n, 'b' || n || '@example.com', 'x' FROM generate_series(1, %s) n RETURNING id", (args.buyers,))]
+        # Signed in beforehand, as people are before a big sale. Signing in 5,000 is a different test.
+        ids = [r[0] for r in db.execute("INSERT INTO users (name, email) SELECT 'Buyer ' || n, 'b' || n || '@example.com' FROM generate_series(1, %s) n RETURNING id", (args.buyers,))]
         with db.cursor() as c:
             c.executemany("INSERT INTO sessions VALUES (%s, %s, now() + interval '1 day')", [(hashlib.sha256(t.encode()).digest(), i) for t, i in zip(tokens, ids)])
         rows: dict[str, list[str]] = {}
         for (seat,) in db.execute("SELECT seat FROM seats WHERE model = %s ORDER BY price DESC, seat", (args.ground,)):
             rows.setdefault(re.sub(r"\d+$", "", seat), []).append(seat)
         if args.sold:
-            someone = db.execute("INSERT INTO users (name, email, password) VALUES ('Early', 'early@example.com', 'x') RETURNING id").fetchone()[0]
+            someone = db.execute("INSERT INTO users (name, email) VALUES ('Early', 'early@example.com') RETURNING id").fetchone()[0]
             db.execute("""WITH gone AS (SELECT seat FROM seats WHERE model = %s ORDER BY random() LIMIT %s),
                           o AS (INSERT INTO orders (user_id, show_id, seats, amount, state, expires_at) SELECT %s, %s, array_agg(seat), 0, 'paid', now() FROM gone RETURNING id, seats),
                           t AS (INSERT INTO tickets (order_id, seat) SELECT id, unnest(seats) FROM o)

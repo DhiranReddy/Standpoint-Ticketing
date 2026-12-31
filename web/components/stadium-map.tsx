@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState, type KeyboardEvent, type ReactNode } from "react";
-import { blocksIn, place, RAD, type Colour, type Stadium, type StadiumSeat } from "@/lib/stadium";
+import { blocksIn, place, RAD, signs, type Colour, type Stadium, type StadiumSeat } from "@/lib/stadium";
 
 type Props = {
   stadium: Stadium; seats: StadiumSeat[]; sold: Set<string>; picked: string[];
@@ -23,8 +23,50 @@ export default function StadiumMap(props: Props) {
   const at = seated ?? near;
   return (
     <div className="h-full overflow-auto px-4 pt-28 pb-8 md:pt-32">
-      {at ? <BlockMap {...props} at={at} /> : <Plan {...props} />}
+      {at ? <BlockMap {...props} at={at} /> : props.stadium.circuit ? <TrackPlan {...props} /> : <Plan {...props} />}
     </div>
+  );
+}
+
+/** The track and its stands, drawn deeper than they are so there is something to press. */
+function TrackPlan({ stadium: s, seats, onNear }: Props) {
+  const { line, width } = s.circuit!;
+  const corner = (b: number, r: number) => {
+    const q = place(s, b, r);
+    return `${q.x.toFixed(1)} ${q.z.toFixed(1)}`;
+  };
+  return (
+    <svg viewBox="-560 -880 1220 1840" role="group" aria-label="Plan of the circuit, north at the top. Choose a stand." className="mx-auto h-full max-h-[80dvh] min-h-96 w-full">
+      <path d={`M${line.map((p) => p.join(" ")).join("L")}Z`} fill="none" stroke="#a9a69e" strokeWidth={width * 1.8} strokeLinejoin="round" />
+      {signs(s).map(({ word, stands }) => {
+        const m = stands[stands.length >> 1];
+        const tiers = stands.length === 2 && stands[0].from === stands[1].from ? 2 : 1;
+        const at = place(s, (m.from + m.to) / 2, 110 + 56 * tiers);
+        const inside = place(s, (m.from + m.to) / 2, 100);
+        return (
+          <g key={word}>
+            {stands.map((t, i) => {
+              const r = 100 + (tiers === 2 ? i * 56 : 0);
+              const go = () => {
+                const n = Math.ceil(blocksIn(s, t) / 2);
+                const block = seats.filter((x) => x.stand === t.code && x.block === n);
+                onNear(block[block.length >> 1]);
+              };
+              return (
+                <path
+                  key={t.code} role="button" tabIndex={0} aria-label={`${t.name}, ${t.price} rupees`}
+                  d={`M${corner(t.from, r)}L${corner(t.to, r)}L${corner(t.to, r + 50)}L${corner(t.from, r + 50)}Z`}
+                  fill={FILL[(t.panels ?? ["blue"])[0] === "grey" ? "sky" : (t.panels ?? ["blue"])[0]]} className="cursor-pointer outline-none hover:brightness-125 focus-visible:stroke-white focus-visible:[stroke-width:8]"
+                  onClick={go} onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), go())}
+                />
+              );
+            })}
+            {/* Written on the far side from the track. */}
+            <text x={at.x} y={at.z} textAnchor={at.x - inside.x < -20 ? "end" : at.x - inside.x > 20 ? "start" : "middle"} dominantBaseline={Math.abs(at.x - inside.x) > 20 ? "middle" : "hanging"} fontSize={34} fontWeight={600} fill="#fff" className="pointer-events-none">{word}</text>
+          </g>
+        );
+      })}
+    </svg>
   );
 }
 
@@ -88,12 +130,21 @@ function Plan({ stadium: s, seats, onNear }: Props) {
   );
 }
 
-function BlockMap({ stadium, seats, sold, picked, seated, at, onSeat }: Props & { at: StadiumSeat }) {
+function BlockMap({ stadium, seats, sold, picked, seated, at, onSeat, onNear }: Props & { at: StadiumSeat }) {
   const box = useRef<HTMLDivElement>(null);
   const block = seats.filter((s) => s.stand === at.stand && s.block === at.block);
   const rows = rowsIn(block);
   const [stop, setStop] = useState(at.id);
   const tabStop = block.some((s) => s.id === stop) ? stop : at.id;
+
+  const beside = (step: number) => {
+    const next = seats.filter((s) => s.stand === at.stand && s.block === at.block + step);
+    return (
+      <button type="button" disabled={!next.length} onClick={() => onNear(next[next.length >> 1])} className="min-h-11 px-2 underline underline-offset-4 disabled:invisible">
+        Block {at.block + step}
+      </button>
+    );
+  };
 
   const move = (e: KeyboardEvent, from: StadiumSeat) => {
     const r = rows.findIndex((row) => row[0].row === from.row);
@@ -111,7 +162,12 @@ function BlockMap({ stadium, seats, sold, picked, seated, at, onSeat }: Props & 
 
   return (
     <div ref={box} className="mx-auto w-max" role="group" aria-label={`${at.section}, block ${at.block}, ${stadium.name}. Use the arrow keys to move between seats.`}>
-      <p className="mb-4 text-center text-sm text-neutral-300">{at.section}, block {at.block}. The field is this way ↑</p>
+      <p className="mb-4 flex items-center justify-center gap-3 text-sm text-neutral-300">
+        {/* Seat 1 is on the left as you face the front, and so is the next block round. */}
+        {beside(1)}
+        <span>{at.section}, block {at.block}. The {stadium.circuit ? "track" : "field"} is this way ↑</span>
+        {beside(-1)}
+      </p>
       {rows.map((row) => (
         <div key={row[0].row} className="flex items-center justify-center gap-3">
           <span aria-hidden className="sticky -left-4 z-10 w-7 bg-black py-2 text-center text-sm text-neutral-300">{row[0].row}</span>

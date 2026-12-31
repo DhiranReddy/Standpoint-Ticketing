@@ -14,11 +14,34 @@ import line
 
 HOLD = timedelta(minutes=5)
 MAX_SEATS = 10
+# Seats that were gone before anyone here came, so a new show isn't empty. PRESOLD=0 turns them off.
+PRESOLD = os.environ.get("PRESOLD", "1") != "0"
 TICKET_SECRET = os.environ.get("TICKET_SECRET", "for this machine only").encode()
 
 
 class Refused(Exception):
     """Why a hold didn't happen, in words for the buyer."""
+
+
+def scramble(text: str) -> float:
+    """The same number from 0 to 1 for the same text, here and in web/lib/presold.ts: FNV-1a, then stirred so that neighbours differ."""
+    h = 0x811C9DC5
+    for byte in text.encode():
+        h = (h ^ byte) * 0x01000193 & 0xFFFFFFFF
+    for shift, times in ((16, 0x85EBCA6B), (13, 0xC2B2AE35), (16, 1)):
+        h = (h ^ h >> shift) * times & 0xFFFFFFFF
+    return h / 2**32
+
+
+def presold(show_id: int, seat: str) -> bool:
+    """Whether somebody made up already has this seat. Worked out from its name, so it needs no rows and never changes.
+
+    People sit in twos, threes and fours, and some stands and rows are busier than others.
+    """
+    row = seat.rstrip("0123456789")
+    together = 2 + int(scramble(f"{show_id}/{row}/size") * 3)
+    group = (int(seat[len(row):]) + int(scramble(f"{show_id}/{row}/from") * together)) // together
+    return scramble(f"{show_id}/{row}/{group}") < 0.08 + 0.34 * scramble(f"{show_id}/{row.split('-')[0]}")
 
 
 def grab(db, show_id: int, order_id, seats: list[str], until) -> set[str]:
@@ -45,8 +68,14 @@ def live_hold(db, user_id: int, show_id: int):
     return db.execute("SELECT * FROM orders WHERE user_id = %s AND show_id = %s AND state = 'held' AND expires_at > now()", (user_id, show_id)).fetchone()
 
 
+def gone(seats: list[str]) -> str:
+    return f"{' and '.join(seats)} {'has' if len(seats) == 1 else 'have'} just been taken. Pick again."
+
+
 def hold(db, user_id: int, show_id: int, seats: list[str], amount: int):
     """All the seats or none. Must run in one transaction, which a refusal rolls back."""
+    if PRESOLD and (lost := [s for s in seats if presold(show_id, s)]):
+        raise Refused(gone(lost))
     db.execute("SELECT 1 FROM users WHERE id = %s FOR UPDATE", (user_id,))
     old = live_hold(db, user_id, show_id)
     if old and set(old["seats"]) == set(seats):
@@ -67,7 +96,7 @@ def hold(db, user_id: int, show_id: int, seats: list[str], amount: int):
         raise Refused("Those seats are being taken right now. Try again.")
     lost = [s for s in seats if s not in got]
     if lost:
-        raise Refused(f"{' and '.join(lost)} {'has' if len(lost) == 1 else 'have'} just been taken. Pick again.")
+        raise Refused(gone(lost))
     return order
 
 

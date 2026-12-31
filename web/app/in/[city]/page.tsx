@@ -6,7 +6,7 @@ import TopBar from "@/components/top-bar";
 import { getListings, getUser, type Kind, type Listed } from "@/lib/api";
 import { clock, length, longDay, rupees, shortDay } from "@/lib/when";
 
-const KINDS: Record<Kind, string> = { movie: "Films", cricket: "Cricket", football: "Football" };
+const KINDS: Record<Kind, string> = { movie: "Films", cricket: "Cricket", football: "Football", racing: "Formula 1" };
 const LANG: Record<string, string> = { Kannada: "kn", Tamil: "ta", Hindi: "hi", Telugu: "te" };
 
 const one = (v: string | string[] | undefined) => (typeof v === "string" ? v : undefined);
@@ -19,7 +19,7 @@ export async function generateMetadata({ params }: PageProps<"/in/[city]">): Pro
 export default async function InCity({ params, searchParams }: PageProps<"/in/[city]">) {
   const [{ city: slug }, q] = await Promise.all([params, searchParams]);
   const asked = one(q.kind);
-  const kind: Kind = asked === "cricket" || asked === "football" ? asked : "movie";
+  const kind: Kind = asked === "cricket" || asked === "football" || asked === "racing" ? asked : "movie";
   const day = /^\d{4}-\d{2}-\d{2}$/.test(one(q.day) ?? "") ? one(q.day) : undefined;
   const [{ city, kinds, days, day: open, events: all }, user] = await Promise.all([getListings(slug, kind, day), getUser()]);
   // In the order the films come, so the city's own language leads.
@@ -33,13 +33,13 @@ export default async function InCity({ params, searchParams }: PageProps<"/in/[c
       <TopBar user={user} city={city} here={kind === "movie" ? link(day, language) : `/in/${city.slug}?kind=${kind}`} />
       <main className="mx-auto max-w-6xl px-4 pt-4 pb-20 md:px-8 md:pt-8">
         <h1 className="sr-only">{KINDS[kind]} in {city.name}</h1>
-        <nav aria-label="What to watch" className="flex gap-6 md:gap-8">
+        <nav aria-label="What to watch" className="flex gap-4 md:gap-8">
           {kinds.map((k) => (
             <Link
               key={k}
               href={`/in/${city.slug}?kind=${k}`}
               aria-current={k === kind ? "page" : undefined}
-              className={`min-h-11 text-4xl font-bold [font-stretch:80%] md:text-6xl ${k === kind ? "text-white" : "text-neutral-500 hover:text-neutral-200"}`}
+              className={`min-h-11 whitespace-nowrap font-bold ${kinds.length > 3 ? "text-[1.75rem]" : "text-4xl"} [font-stretch:80%] md:text-6xl ${k === kind ? "text-white" : "text-neutral-500 hover:text-neutral-200"}`}
             >
               {KINDS[k]}
             </Link>
@@ -82,12 +82,18 @@ export default async function InCity({ params, searchParams }: PageProps<"/in/[c
           <p className="mt-10 text-lg">No {language} films on this day. <Link className="underline underline-offset-4" href={link(open ?? undefined)}>See them all</Link>.</p>
         ) : events.length === 0 && <p className="mt-10 text-lg">Nothing is listed here yet. Try another day or <Link className="underline underline-offset-4" href="/cities">another city</Link>.</p>}
         <ul>{events.map((e, i) => <li key={e.slug}>{e.kind === "movie" ? <Film film={e} first={i === 0} /> : <Match match={e} />}</li>)}</ul>
+        {kind !== "movie" && events.length > 0 && (
+          <p className="mt-10 max-w-prose text-sm text-neutral-300">
+            A demo. The {kind === "racing" ? "circuit is" : "teams and grounds are"} real, but the {kind === "racing" ? "race" : "fixtures"}, times and prices are made up, and tickets here won&apos;t get you in.
+            Standpoint has no link with any {kind === "racing" ? "race organiser or team" : "club, league or stadium"}.
+          </p>
+        )}
         {events.some((e) => e.poster) && (
           <div className="mt-10 flex max-w-prose items-start gap-5 text-sm text-neutral-300">
           {/* eslint-disable-next-line @next/next/no-img-element -- a small SVG gains nothing from resizing */}
           <img src="/tmdb.svg" alt="TMDB" width={56} height={40} className="mt-1 shrink-0" />
           <p>
-            The films are really in theatres. The cinemas and showtimes are made up, and tickets here won&apos;t get you in anywhere.
+            The films are really in theatres. The cinemas are real too, but the showtimes and prices are made up, and tickets here won&apos;t get you in anywhere.
             Film details and pictures come from <a href="https://www.themoviedb.org" className="underline underline-offset-4">TMDB</a>. This product uses the TMDB API but is not endorsed or certified by TMDB.
           </p>
           </div>
@@ -136,15 +142,15 @@ function Film({ film, first }: { film: Listed; first: boolean }) {
 }
 
 function Match({ match }: { match: Listed }) {
-  const [home, away] = match.title.split(" v ");
+  const [home, away] = match.title.split(/ v |: /);
   const { name, area, shows } = match.venues[0];
   const s = shows[0];
   return (
     <article className="grid grid-cols-[5.5rem_1fr] items-start gap-x-5 border-b border-neutral-800 py-8 md:grid-cols-[11rem_1fr_16rem] md:gap-x-10 md:py-10">
-      <Ground kind={match.kind === "football" ? "football" : "cricket"} />
+      <Ground kind={match.kind as Exclude<Kind, "movie">} />
       <div>
         <h2 className="text-3xl leading-[1.02] font-bold [font-stretch:80%] md:text-5xl">
-          {home}<span className="sr-only"> versus </span><br />{away}
+          {home}{match.kind !== "racing" && <span className="sr-only"> versus </span>}<br />{away}
         </h2>
         <p className="mt-3 text-neutral-300">{match.about}</p>
       </div>

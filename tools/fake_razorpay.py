@@ -12,9 +12,10 @@ import urllib.error
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-PORT, SECRET, WEBHOOK = 8011, "local-webhook-secret", "http://localhost:8010/api/razorpay/webhook"
+PORT, SECRET, KEY_SECRET, WEBHOOK = 8011, "local-webhook-secret", "local-key-secret", "http://localhost:8010/api/razorpay/webhook"
 HERE = f"http://localhost:{PORT}"
 orders: dict[str, int] = {}
+payments: dict[str, dict] = {}
 
 CHECKOUT = """
 window.Razorpay = class {
@@ -25,7 +26,7 @@ window.Razorpay = class {
     d.innerHTML = "<h2 style='font-size:1.5rem;font-weight:700'>Pretend payment</h2><p style='margin:8px 0 16px'>This stands in for Razorpay on your own machine. No money moves.</p>";
     const button = (text, css, go) => { const b = document.createElement("button"); b.textContent = text; b.style.cssText = "display:block;width:100%;min-height:48px;margin-top:8px;font-weight:600;" + css; b.onclick = go; d.append(b); };
     button("Pay \\u20b9" + (o.amount / 100).toLocaleString("en-IN"), "background:#1d1413;color:#fff", async () => {
-      await fetch("HERE/settle/" + o.order_id, { method: "POST" }); d.remove(); o.handler({ razorpay_order_id: o.order_id });
+      const r = await fetch("HERE/settle/" + o.order_id, { method: "POST" }); d.remove(); o.handler(await r.json());
     });
     const leave = () => { d.remove(); o.modal?.ondismiss?.(); };
     button("Cancel", "outline:1px solid #1d1413", leave);
@@ -46,7 +47,11 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(data)
 
     def do_GET(self):
-        self.answer(CHECKOUT, "text/javascript") if self.path == "/checkout.js" else self.answer({}, code=404)
+        if self.path == "/checkout.js":
+            return self.answer(CHECKOUT, "text/javascript")
+        if (payment := self.path.removeprefix("/v1/payments/")) in payments:
+            return self.answer(payments[payment])
+        self.answer({}, code=404)
 
     def do_POST(self):
         body = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)) or b"{}")
@@ -58,13 +63,15 @@ class Handler(BaseHTTPRequestHandler):
             print("Refunded", self.path.split("/")[3])
             return self.answer({"id": f"rfnd_{secrets.token_hex(7)}"})
         if (order := self.path.removeprefix("/settle/")) in orders:
-            return self.answer({"webhook": send(order)})
+            payment = f"pay_{secrets.token_hex(7)}"
+            payments[payment] = {"id": payment, "order_id": order, "amount": orders[order], "currency": "INR", "status": "captured"}
+            return self.answer({"webhook": send(payment), "razorpay_order_id": order, "razorpay_payment_id": payment,
+                                "razorpay_signature": hmac.new(KEY_SECRET.encode(), f"{order}|{payment}".encode(), hashlib.sha256).hexdigest()})
         self.answer({}, code=404)
 
 
-def send(order: str) -> int:
-    body = json.dumps({"event": "payment.captured", "payload": {"payment": {"entity": {
-        "id": f"pay_{secrets.token_hex(7)}", "order_id": order, "amount": orders[order], "currency": "INR", "status": "captured"}}}}).encode()
+def send(payment: str) -> int:
+    body = json.dumps({"event": "payment.captured", "payload": {"payment": {"entity": payments[payment]}}}).encode()
     sig = hmac.new(SECRET.encode(), body, hashlib.sha256).hexdigest()
     try:
         return urllib.request.urlopen(urllib.request.Request(WEBHOOK, body, {"Content-Type": "application/json", "X-Razorpay-Signature": sig})).status
@@ -74,5 +81,5 @@ def send(order: str) -> int:
 
 if __name__ == "__main__":
     print(f"""Start the API with:
-  RAZORPAY_KEY_ID=rzp_test_local RAZORPAY_WEBHOOK_SECRET={SECRET} RAZORPAY_API={HERE}/v1 RAZORPAY_CHECKOUT={HERE}/checkout.js""", flush=True)
+  RAZORPAY_KEY_ID=rzp_test_local RAZORPAY_KEY_SECRET={KEY_SECRET} RAZORPAY_WEBHOOK_SECRET={SECRET} RAZORPAY_API={HERE}/v1 RAZORPAY_CHECKOUT={HERE}/checkout.js""", flush=True)
     ThreadingHTTPServer(("127.0.0.1", PORT), Handler).serve_forever()

@@ -24,25 +24,34 @@ def show(api):
                WHERE e.kind = 'movie' AND s.starts_at > now() + interval '1 hour' ORDER BY s.id LIMIT 1""").fetchone()["id"]
 
 
+class Calls(list):
+    """Everything asked of Razorpay, and the payments it would tell us about."""
+    def __init__(self):
+        self.payments = {}
+
+
 @pytest.fixture(autouse=True)
 def razorpay(monkeypatch):
     """Stands in for Razorpay's servers and keeps every call made to them."""
-    calls = []
+    calls = Calls()
 
-    def call(path, body, **headers):
+    def call(path, body=None, **headers):
+        if body is None:
+            return calls.payments[path.removeprefix("payments/")]
         calls.append(path)
         return {"id": f"order_{len(calls)}"} if path == "orders" else {"id": "rfnd_1"}
 
     monkeypatch.setattr(pay, "call", call)
     monkeypatch.setattr(pay, "KEY_ID", "rzp_test_key")
+    monkeypatch.setattr(pay, "KEY_SECRET", "key-secret")
     monkeypatch.setattr(pay, "WEBHOOK_SECRET", SECRET)
     return calls
 
 
 def buyer(n=0):
-    """A signed-in person, as request headers. Skips the password hashing, which is slow on purpose."""
+    """A signed-in person, as request headers."""
     with main.pool.connection() as db:
-        uid = db.execute("INSERT INTO users (name, email, password) VALUES (%s, %s, 'x') RETURNING id", (f"Buyer {n}", f"b{n}@example.com")).fetchone()["id"]
+        uid = db.execute("INSERT INTO users (name, email) VALUES (%s, %s) RETURNING id", (f"Buyer {n}", f"b{n}@example.com")).fetchone()["id"]
         return {"cookie": f"{main.COOKIE}={auth.open_session(db, uid)}"}
 
 
@@ -133,9 +142,9 @@ def test_bad_requests_hold_nothing(api, show):
     assert hold(api, 999999999, who, "H1").status_code == 404
     with main.pool.connection() as db:
         early = db.execute(
-            "INSERT INTO shows (event, venue, starts_at, format, price_from, on_sale_at) VALUES ('carrom', 'kaveri-talkies', now() + interval '3 days', '2D', 180, now() + interval '1 day') RETURNING id").fetchone()["id"]
+            "INSERT INTO shows (event, venue, starts_at, format, price_from, on_sale_at) VALUES ('carrom', 'urvashi-lalbagh-road-bengaluru', now() + interval '3 days', '2D', 180, now() + interval '1 day') RETURNING id").fetchone()["id"]
         past = db.execute(
-            "INSERT INTO shows (event, venue, starts_at, format, price_from) VALUES ('carrom', 'kaveri-talkies', now() - interval '1 minute', '2D', 180) RETURNING id").fetchone()["id"]
+            "INSERT INTO shows (event, venue, starts_at, format, price_from) VALUES ('carrom', 'urvashi-lalbagh-road-bengaluru', now() - interval '1 minute', '2D', 180) RETURNING id").fetchone()["id"]
     assert hold(api, early, who, "H1").status_code == 409
     assert hold(api, past, who, "H1").status_code == 409
     assert taken(api, show) == set()
@@ -195,6 +204,43 @@ def test_only_a_signed_webhook_confirms(api, show):
     lapse()
     assert taken(api, show) == {"H11"}, "a sold seat never expires"
     assert api.delete(f"/api/orders/{o['id']}", headers=a).status_code == 409
+
+
+def confirm(api, who, order, razorpay_order, payment="pay_00000001", secret="key-secret"):
+    """What the browser sends on after Razorpay's pay box closes."""
+    return api.post(f"/api/orders/{order}/confirm", headers=who, json={
+        "payment": payment, "signature": hmac.new(secret.encode(), f"{razorpay_order}|{payment}".encode(), hashlib.sha256).hexdigest()})
+
+
+def test_the_pay_box_confirms_without_a_webhook(api, show, razorpay):
+    """On your own machine Razorpay's webhook can't reach the API, so the buyer's browser brings the signed answer."""
+    a, b = buyer(1), buyer(2)
+    o = hold(api, show, a, "H11").json()
+    rz = start_paying(api, a, o["id"])
+    entity = razorpay.payments["pay_00000001"] = {"id": "pay_00000001", "order_id": rz, "amount": 28000, "currency": "INR", "status": "authorized"}
+    assert confirm(api, a, o["id"], rz, secret="guess").status_code == 400
+    assert confirm(api, b, o["id"], rz).status_code == 404, "only the buyer's own order"
+    assert confirm(api, a, o["id"], rz).json()["state"] == "held", "not captured yet, so ask again"
+    entity["status"] = "captured"
+    assert confirm(api, a, o["id"], rz).json()["state"] == "paid"
+    assert webhook(api, rz, 280).status_code == 200 and confirm(api, a, o["id"], rz).json()["state"] == "paid"
+    assert len(api.get(f"/api/orders/{o['id']}", headers=a).json()["tickets"]) == 1 and razorpay == ["orders"]
+
+
+def test_a_payment_for_another_order_confirms_nothing(api, show, razorpay):
+    a = buyer()
+    o = hold(api, show, a, "H11").json()
+    rz = start_paying(api, a, o["id"])
+    razorpay.payments["pay_00000001"] = {"id": "pay_00000001", "order_id": "order_other", "amount": 28000, "currency": "INR", "status": "captured"}
+    assert confirm(api, a, o["id"], rz).status_code == 400 and state(api, a, o["id"]) == "held"
+
+
+def test_without_a_key_secret_nothing_confirms(api, show, monkeypatch):
+    a = buyer()
+    o = hold(api, show, a, "H11").json()
+    rz = start_paying(api, a, o["id"])
+    monkeypatch.setattr(pay, "KEY_SECRET", "")
+    assert confirm(api, a, o["id"], rz, secret="").status_code == 400
 
 
 def test_repeated_webhooks_change_nothing(api, show, razorpay):

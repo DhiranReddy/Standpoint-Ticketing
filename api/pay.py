@@ -1,4 +1,4 @@
-"""Razorpay in test mode: creating orders, checking webhooks, sending refunds."""
+"""Razorpay in test mode: creating orders, checking payments, sending refunds."""
 import base64
 import hashlib
 import hmac
@@ -22,9 +22,10 @@ class Unreachable(Exception):
     """Razorpay said no, or didn't answer."""
 
 
-def call(path: str, body: dict, **headers: str) -> dict:
+def call(path: str, body: dict | None = None, **headers: str) -> dict:
+    """Sends the body, or asks for something when there isn't one."""
     basic = base64.b64encode(f"{KEY_ID}:{KEY_SECRET}".encode()).decode()
-    req = urllib.request.Request(f"{API}/{path}", json.dumps(body).encode(),
+    req = urllib.request.Request(f"{API}/{path}", None if body is None else json.dumps(body).encode(),
                                  {"Authorization": f"Basic {basic}", "Content-Type": "application/json", **headers})
     try:
         # Razorpay waits 5 seconds for a webhook's answer, and a refund happens inside one.
@@ -52,6 +53,20 @@ def refund(payment_id: str):
             raise
 
 
+def payment(payment_id: str) -> dict:
+    return call(f"payments/{payment_id}")
+
+
+def matches(secret: str, body: bytes, signature: str) -> bool:
+    want = hmac.new(secret.encode(), body, hashlib.sha256).hexdigest()
+    return bool(secret) and hmac.compare_digest(want.encode(), signature.encode())
+
+
 def signed(body: bytes, signature: str) -> bool:
-    want = hmac.new(WEBHOOK_SECRET.encode(), body, hashlib.sha256).hexdigest()
-    return bool(WEBHOOK_SECRET) and hmac.compare_digest(want.encode(), signature.encode())
+    """A webhook really from Razorpay."""
+    return matches(WEBHOOK_SECRET, body, signature)
+
+
+def paid(razorpay_order: str, payment_id: str, signature: str) -> bool:
+    """What the pay box hands the browser, really from Razorpay and for this order."""
+    return matches(KEY_SECRET, f"{razorpay_order}|{payment_id}".encode(), signature)

@@ -5,7 +5,9 @@ import { useThree } from "@react-three/fiber";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import { mergeGeometries, mergeVertices } from "three/addons/utils/BufferGeometryUtils.js";
-import { columns, opening, place, RAD, walk, wallsOf, type Bank, type Roof, type Stadium } from "@/lib/stadium";
+import { columns, opening, place, RAD, reach, walk, wallsOf, type Bank, type Circuit, type Roof, type Stadium } from "@/lib/stadium";
+import { turning } from "@/lib/race";
+import Track from "./track";
 import { blades, boards, canvas, cement, dice, mesh as wire, outside, roofing, turf } from "./stadium-textures";
 
 type Point = [number, number];
@@ -118,7 +120,8 @@ function RoofOver({ stadium: s, roof, seed, night }: { stadium: Stadium; roof: R
     const ribs: [THREE.Vector3[], THREE.Vector3[]] = [[], []];
     const v = (b: number, r: number, y: number) => spot(s, b, r, y);
     const add = (a: THREE.Vector3, b: THREE.Vector3) => void (ribs[0].push(a), ribs[1].push(b));
-    const bays = Math.max(1, Math.round((to - from) / (roof.look === "fabric" ? 7 : 5)));
+    // About 12 metres each. A track's degrees are longer than a bowl's.
+    const bays = Math.max(1, Math.round((to - from) / (roof.look === "fabric" ? 7 : 5) * (s.circuit ? s.circuit.per / 1.7 : 1)));
     const bay = (to - from) / bays;
     const peaks = roof.look === "fabric" ? bays : undefined;
     const span = outer[0] - inner[0];
@@ -168,7 +171,7 @@ function RoofOver({ stadium: s, roof, seed, night }: { stadium: Stadium; roof: R
       <mesh geometry={made.lip}>
         <meshStandardMaterial color="#77756d" roughness={0.9} side={THREE.BackSide} />
       </mesh>
-      {!s.masts.length && (
+      {!s.masts.length && !s.circuit && (
         <mesh geometry={made.lamps}>
           {night ? <meshBasicMaterial color={[3.4, 3.6, 4]} side={THREE.DoubleSide} /> : <meshStandardMaterial color="#c9cdcb" metalness={0.4} roughness={0.4} side={THREE.DoubleSide} />}
         </mesh>
@@ -267,7 +270,7 @@ export function Ground({ stadium: s, night }: { stadium: Stadium; night: boolean
       .map((b) => cap(s, [[w.inner, 0], [w.r, 0], [w.r, w.tall], [w.inner, Math.min(w.tall, 5)], [w.inner, 0]], b)));
     const fence = s.field.radius + 1.4;
     const posts: [THREE.Vector3[], THREE.Vector3[]] = [[], []];
-    const count = Math.round((2 * Math.PI * s.field.radius + 4 * (s.stretch?.by ?? 0)) / 3);
+    const count = s.circuit ? 0 : Math.round((2 * Math.PI * s.field.radius + 4 * (s.stretch?.by ?? 0)) / 3);
     for (let i = 0; i < count; i++) {
       const [b, c] = [(i * 360) / count, ((i + 1) * 360) / count];
       posts[0].push(v(b, fence, 0), v(b, fence, 2.3));
@@ -299,52 +302,59 @@ export function Ground({ stadium: s, night }: { stadium: Stadium; night: boolean
       fascia: uppers.length ? join(front(-0.75, 0.35)) : null,
       rails: uppers.length ? join([...front(0.6, 0.625), ...front(1.0, 1.04)]) : null,
       glass: glass.length ? join(glass) : null,
-      mesh: sweep(s, [[fence, 0.05], [fence, 2.3]], 0, 360),
-      lip: sweep(s, [[s.field.radius, 0], [s.field.radius + 0.3, 0.5], [s.field.radius + 2.6, 0.5]], 0, 360),
-      hoarding: sweep(s, [[s.field.radius - 0.5, 0], [s.field.radius - 0.2, 0.95]], 0, 360),
+      edge: s.circuit ? null : {
+        mesh: sweep(s, [[fence, 0.05], [fence, 2.3]], 0, 360),
+        lip: sweep(s, [[s.field.radius, 0], [s.field.radius + 0.3, 0.5], [s.field.radius + 2.6, 0.5]], 0, 360),
+        hoarding: sweep(s, [[s.field.radius - 0.5, 0], [s.field.radius - 0.2, 0.95]], 0, 360),
+        field: field(s),
+      },
       rope: cricket ? sweep(s, [[line - 0.28, 0.02], [line, 0.34], [line + 0.28, 0.02]], 0, 360, { smooth: true }) : null,
       poles: [cols.map((c) => new THREE.Vector3(c.x, 0, c.z)), cols.map((c) => new THREE.Vector3(c.x, c.to, c.z))],
-      field: field(s),
     };
   }, [s]);
   const [grass, fine] = useMemo(() => {
     const fine = blades();
     fine.colorSpace = THREE.NoColorSpace;
     fine.repeat.set(half / 1.6, half / 1.6);
-    return [turf(s, half), fine];
+    return [s.circuit ? null : turf(s, half), fine];
   }, [s, half]);
   return (
     <>
-      <mesh rotation-x={-Math.PI / 2} position-y={-0.06} receiveShadow scale={[1, 1, 1]}>
-        <circleGeometry args={[s.wall.radius + (s.stretch?.by ?? 0) + 10, 72]} />
-        <meshStandardMaterial color="#8d877b" map={made.stain} roughness={1} />
-      </mesh>
-      <mesh geometry={made.field} receiveShadow>
-        <meshStandardMaterial map={grass} bumpMap={fine} bumpScale={1.2} roughness={1} envMapIntensity={0.7} />
-      </mesh>
+      {made.edge && (
+        <>
+          <mesh rotation-x={-Math.PI / 2} position-y={-0.06} receiveShadow>
+            <circleGeometry args={[reach(s) + 10, 72]} />
+            <meshStandardMaterial color="#8d877b" map={made.stain} roughness={1} />
+          </mesh>
+          <mesh geometry={made.edge.field} receiveShadow>
+            <meshStandardMaterial map={grass} bumpMap={fine} bumpScale={1.2} roughness={1} envMapIntensity={0.7} />
+          </mesh>
+          <mesh geometry={made.edge.lip} receiveShadow>
+            <meshStandardMaterial color="#a39d90" roughness={0.95} side={THREE.DoubleSide} />
+          </mesh>
+          <mesh geometry={made.edge.hoarding} castShadow receiveShadow>
+            <meshStandardMaterial map={made.ring} roughness={0.6} emissive="#ffffff" emissiveMap={made.ring} emissiveIntensity={night ? 0.55 : 0.08} />
+          </mesh>
+          <mesh geometry={made.edge.hoarding}>
+            <meshStandardMaterial color="#34363a" roughness={0.9} side={THREE.BackSide} />
+          </mesh>
+          <mesh geometry={made.edge.mesh}>
+            <meshStandardMaterial map={made.net} transparent depthWrite={false} side={THREE.DoubleSide} opacity={0.6} />
+          </mesh>
+          <Beams from={made.posts[0]} to={made.posts[1]} thick={0.055} colour="#4b6b56" />
+        </>
+      )}
       <mesh geometry={made.tiers} castShadow receiveShadow>
         <meshStandardMaterial color="#b9b4a8" map={made.stain} vertexColors roughness={0.95} side={THREE.DoubleSide} />
       </mesh>
       <mesh geometry={made.wall} castShadow receiveShadow>
         <meshStandardMaterial map={made.facade} roughness={0.95} side={THREE.DoubleSide} />
       </mesh>
-      <mesh geometry={made.lip} receiveShadow>
-        <meshStandardMaterial color="#a39d90" roughness={0.95} side={THREE.DoubleSide} />
-      </mesh>
-      <mesh geometry={made.hoarding} castShadow receiveShadow>
-        <meshStandardMaterial map={made.ring} roughness={0.6} emissive="#ffffff" emissiveMap={made.ring} emissiveIntensity={night ? 0.55 : 0.08} />
-      </mesh>
-      <mesh geometry={made.hoarding}>
-        <meshStandardMaterial color="#34363a" roughness={0.9} side={THREE.BackSide} />
-      </mesh>
       {made.rope && (
         <mesh geometry={made.rope} castShadow>
           <meshStandardMaterial color="#eeebe2" roughness={0.8} side={THREE.DoubleSide} />
         </mesh>
       )}
-      <mesh geometry={made.mesh}>
-        <meshStandardMaterial map={made.net} transparent depthWrite={false} side={THREE.DoubleSide} opacity={0.6} />
-      </mesh>
       {made.fascia && (
         <mesh geometry={made.fascia} receiveShadow>
           <meshStandardMaterial map={made.bank} roughness={0.7} side={THREE.DoubleSide} />
@@ -360,12 +370,11 @@ export function Ground({ stadium: s, night }: { stadium: Stadium; night: boolean
           <meshStandardMaterial color="#1d2a30" roughness={0.08} metalness={0.3} side={THREE.DoubleSide} />
         </mesh>
       )}
-      <Beams from={made.posts[0]} to={made.posts[1]} thick={0.055} colour="#4b6b56" />
       {made.poles[0].length > 0 && <Beams from={made.poles[0]} to={made.poles[1]} thick={0.6} colour="#bbb5a8" round />}
       {made.masts[0].length > 0 && <Beams from={made.masts[0]} to={made.masts[1]} thick={0.2} colour={s.mast ?? "#8f7b70"} />}
       {s.masts.map((m) => <Floodlight key={`${m[0]} ${m[1]}`} at={m} night={night} />)}
       {s.roofs.map((r, i) => <RoofOver key={`${r.from} ${r.line[0][0]}`} stadium={s} roof={r} seed={i * 3 + 1} night={night} />)}
-      {s.sport === "cricket" ? <Wickets turn={s.field.turn} /> : <Goals stadium={s} />}
+      {s.circuit ? <Track stadium={s} /> : s.sport === "cricket" ? <Wickets turn={s.field.turn} /> : <Goals stadium={s} />}
     </>
   );
 }
@@ -429,11 +438,35 @@ function Goals({ stadium: s }: { stadium: Stadium }) {
   );
 }
 
+/** Mown grass along a track, and the hard run-off outside its bends. */
+function verges(g: CanvasRenderingContext2D, c: Circuit) {
+  const bend = turning(c.line);
+  const loop = (wide: number, ink: string) => {
+    g.beginPath();
+    c.line.forEach(([x, z]) => g.lineTo(x, z));
+    g.closePath();
+    g.lineWidth = wide;
+    g.strokeStyle = ink;
+    g.stroke();
+  };
+  loop(74, "#6f7f45");
+  g.fillStyle = "#99948a";
+  c.line.forEach(([x, z], i) => {
+    if (bend[i] < 1 / 160) return;
+    g.beginPath();
+    g.arc(x, z, 27, 0, 2 * Math.PI);
+    g.fill();
+  });
+  loop(26, "#77854b");
+  loop(18, "#8f8b82");
+}
+
 type Around = { houses: number[][]; roads: number[][]; greens: number[][]; water: number[][]; trees: number[] };
-const REACH = 540;
 
 /** The real streets and buildings outside, from OpenStreetMap, with made-up city beyond them. */
 export function Surroundings({ stadium: s, night }: { stadium: Stadium; night: boolean }) {
+  // As far as the map goes, a little more than REACH in tools/around.py.
+  const REACH = s.circuit ? 1120 : 540;
   const [around, setAround] = useState<Around | null>(null);
   const gl = useThree((t) => t.gl);
   useEffect(() => {
@@ -445,9 +478,11 @@ export function Surroundings({ stadium: s, night }: { stadium: Stadium; night: b
 
   const made = useMemo(() => {
     const a = around ?? { houses: [], roads: [], greens: [], water: [], trees: [] };
-    const land = canvas(2048, 2048, (g) => {
+    const size = s.circuit ? 4096 : 2048;
+    const land = canvas(size, size, (g) => {
       const roll = dice(5);
       g.fillStyle = "#8b8779";
+      g.scale(size / 2048, size / 2048);
       g.fillRect(0, 0, 2048, 2048);
       for (let i = 0; i < 5000; i++) {
         g.fillStyle = ["#7d8060", "#9a9484", "#858069", "#a09a8c"][i % 4] + "55";
@@ -473,6 +508,7 @@ export function Surroundings({ stadium: s, night }: { stadium: Stadium; night: b
           g.lineWidth = w + more;
           g.stroke();
         }
+      if (s.circuit) verges(g, s.circuit);
       g.strokeStyle = "rgb(235 230 215 / 0.7)";
       g.lineWidth = 0.3;
       g.setLineDash([3, 5]);
@@ -529,7 +565,8 @@ export function Surroundings({ stadium: s, night }: { stadium: Stadium; night: b
     const [glass, lit] = [windows(false), windows(true)];
     for (const t of [glass, lit]) t.repeat.set(0.25, 0.25);
     // Further than the map goes: plain blocks fading into the haze.
-    const far = Array.from({ length: 1700 }, () => {
+    // The track is out among fields, not in a city.
+    const far = Array.from({ length: s.circuit ? 500 : 1700 }, () => {
       const [b, r] = [roll() * 2 * Math.PI, REACH + 20 + 2600 * roll() ** 1.4];
       const h = 7 + roll() * 12 + (roll() < 0.06 ? 20 + roll() * 45 : 0);
       return { x: r * Math.sin(b), z: r * Math.cos(b), w: 12 + roll() * 26, d: 12 + roll() * 26, h, turn: roll() * 3, tone: 0.62 + roll() * 0.3 };
@@ -542,7 +579,7 @@ export function Surroundings({ stadium: s, night }: { stadium: Stadium; night: b
     const trees = near.map(([x, z]) => ({ x, z, size: 4 + roll() * 4.5, tone: roll(), turn: roll() * 6 }));
     const wood = woods.map(([x, z]) => ({ x, z, size: 7 + roll() * 9, tone: roll(), turn: roll() * 6 }));
     return { land, walls: walls.length ? mergeGeometries(walls) : null, roofs: roofs.length ? mergeGeometries(roofs) : null, glass, lit, far, trees, wood };
-  }, [around]);
+  }, [around, s, REACH]);
 
   const blocks = useRef<THREE.InstancedMesh>(null!);
   const leaves = useRef<THREE.InstancedMesh>(null!);

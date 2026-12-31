@@ -5,7 +5,7 @@ import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
-import { blocksIn, flat, frame, opening, place as put, RAD, roofAt, sunAt, within, type Stadium, type StadiumSeat, type Stand } from "@/lib/stadium";
+import { blocksIn, flat, frame, nearest, opening, place as put, RAD, reach, roofAt, signs, sunAt, within, type Stadium, type StadiumSeat, type Stand } from "@/lib/stadium";
 import { EYE_HEIGHT } from "@/lib/venue";
 import Rig, { type Place } from "./rig";
 import { depth, Ground, shade, spot, Surroundings } from "./stadium-ground";
@@ -112,7 +112,8 @@ function BlockSeats({ block, sold, picked, seated, shapes }: { block: Block; sol
 function Names({ stadium: s }: { stadium: Stadium }) {
   // Bigger where the ground is drawn small, as on a phone.
   const big = useThree((t) => THREE.MathUtils.clamp(700 / t.size.width, 1, 1.8));
-  const names = useMemo(() => s.stands.map((t) => ({ t, top: !s.stands.some((o) => o.banks[0].y > t.banks[0].y + 1 && within((t.from + t.to) / 2, o.from, o.to)) })).filter(({ t, top }) => top || (depth(t.banks[0]) >= 5 && t.to - t.from > 14 && !s.stands.some((o) => o.banks[0].y > t.banks[0].y + 1 && o.banks[0].r - t.banks[0].r < 8 && within((t.from + t.to) / 2, o.from, o.to)))).map(({ t, top }) => {
+  const far = s.circuit ? 5 : 1;
+  const names = useMemo(() => (s.circuit ? signs(s).map(({ stands }) => ({ t: stands[stands.length >> 1], top: true })) : s.stands.map((t) => ({ t, top: !s.stands.some((o) => o.banks[0].y > t.banks[0].y + 1 && within((t.from + t.to) / 2, o.from, o.to)) })).filter(({ t, top }) => top || (depth(t.banks[0]) >= 5 && t.to - t.from > 14 && !s.stands.some((o) => o.banks[0].y > t.banks[0].y + 1 && o.banks[0].r - t.banks[0].r < 8 && within((t.from + t.to) / 2, o.from, o.to))))).map(({ t, top }) => {
     const map = canvas(512, 96, (g) => {
       g.font = `600 58px ${getComputedStyle(document.body).fontFamily}`;
       g.textAlign = "center";
@@ -120,7 +121,7 @@ function Names({ stadium: s }: { stadium: Stadium }) {
       g.lineWidth = 12;
       g.lineJoin = "round";
       g.strokeStyle = "rgb(0 0 0 / 0.75)";
-      const full = t.name.replace(" Stand", "");
+      const full = signs(s).find((g) => g.stands.includes(t))!.word;
       // Short enough to show whole in the gap under a roof.
       const word = top || full.length < 5 ? full : t.code;
       g.strokeText(word, 256, 52, 490);
@@ -131,10 +132,10 @@ function Names({ stadium: s }: { stadium: Stadium }) {
     const middle = (t.from + t.to) / 2;
     // The top tier's name sits on its roof. Lower ones sit over their seats, and hide when a roof is in the way.
     const r = (b.r + last.r + depth(last) * last.pitch) / 2;
-    return { key: t.code, map, top, at: spot(s, middle, top ? r : b.r + 3, top ? (roofAt(s, middle, r) ?? b.y) + 3 : b.y + 4) };
+    return { key: t.code, map, top, at: spot(s, middle, top ? r : b.r + 3, top ? (roofAt(s, middle, r) ?? b.y) + (s.circuit ? 22 : 3) : b.y + 4) };
   }), [s]);
   return names.map((n) => (
-    <sprite key={n.key} position={n.at} scale={[34 * big, 6.4 * big, 1]} renderOrder={5}>
+    <sprite key={n.key} position={n.at} scale={[34 * big * far, 6.4 * big * far, 1]} renderOrder={5}>
       <spriteMaterial map={n.map} depthTest={!n.top} transparent toneMapped={false} />
     </sprite>
   ));
@@ -150,7 +151,9 @@ function Light({ stadium: s, start, night }: { stadium: Stadium; start: Date; ni
     const { x, z } = put(s, b, s.roofs[0].line[0][0]);
     return [x, z, s.roofs[0].line[0][1]];
   })), [s]);
-  const reach = s.wall.radius + (s.stretch?.by ?? 0) + 22;
+  const wide = reach(s) + 22;
+  const away = Math.max(420, wide * 1.4);
+  const deep = s.circuit ? wide : 300;
   useEffect(() => {
     const picture = sky(night, sun.from, Math.max(sun.height, 4));
     const maker = new THREE.PMREMGenerator(gl);
@@ -168,15 +171,15 @@ function Light({ stadium: s, start, night }: { stadium: Stadium; start: Date; ni
       maker.dispose();
     };
   }, [gl, scene, sun, night]);
-  const d = put({}, night ? 40 : sun.from, Math.cos(sun.height * RAD) * 420);
+  const d = put({}, night ? 40 : sun.from, Math.cos(sun.height * RAD) * away);
   const warm = Math.max(0, Math.min(1, 1 - sun.height / 30));
   return (
     <>
       {night && <hemisphereLight args={["#c4cfe6", "#7a8468", 0.7]} />}
       {night && lamps.map(([x, z, h]) => <directionalLight key={`${x} ${z}`} position={[x, h * 1.25, z]} intensity={3 / lamps.length} color="#eef3ff" />)}
       {!night && (
-        <directionalLight ref={light} castShadow position={[d.x, Math.sin(sun.height * RAD) * 420, d.z]} intensity={3.3} color={new THREE.Color("#fff4e0").lerp(new THREE.Color("#ffc98a"), warm)}
-          shadow-mapSize={[4096, 4096]} shadow-camera-left={-reach} shadow-camera-right={reach} shadow-camera-top={reach} shadow-camera-bottom={-reach} shadow-camera-near={120} shadow-camera-far={720} shadow-bias={-0.0004} shadow-normalBias={0.18} />
+        <directionalLight ref={light} castShadow position={[d.x, Math.sin(sun.height * RAD) * away, d.z]} intensity={3.3} color={new THREE.Color("#fff4e0").lerp(new THREE.Color("#ffc98a"), warm)}
+          shadow-mapSize={[4096, 4096]} shadow-camera-left={-wide} shadow-camera-right={wide} shadow-camera-top={wide} shadow-camera-bottom={-wide} shadow-camera-near={away - deep} shadow-camera-far={away + deep} shadow-bias={-0.0004} shadow-normalBias={0.18} />
       )}
     </>
   );
@@ -197,7 +200,9 @@ function Taps({ stadium: s, seated, near, whole, onSeat, onNear }: Pick<Props, "
       const hit = ray.intersectObjects(scene.children, true).find((h) => (h.object as THREE.Sprite).isSprite !== true);
       if (!hit) return;
       const { bearing, r } = flat(s, hit.point.x, hit.point.z);
-      if (r < s.field.radius + 1 || r > s.wall.radius + 4) return;
+      // Along a track the stands are slivers from far away, so near one is enough.
+      const anywhere = !!s.circuit && !near && !seated;
+      if (!anywhere && (r < s.field.radius + 1 || r > s.wall.radius + 4)) return;
       const meshes: THREE.InstancedMesh[] = [];
       scene.traverse((o) => void (o.userData.block && meshes.push(o as THREE.InstancedMesh)));
       // The block under the tap: the nearest seat to where it landed, so roofs and steps count too.
@@ -205,13 +210,13 @@ function Taps({ stadium: s, seated, near, whole, onSeat, onNear }: Pick<Props, "
       let gap = Infinity;
       for (const m of meshes) {
         const b = m.userData.block as Block;
-        if (!within(bearing, b.from - 1, b.to + 1)) continue;
+        if (!anywhere && !within(bearing, b.from - 1, b.to + 1)) continue;
         for (const seat of b.seats) {
           const d = Math.hypot(seat.x - hit.point.x, (seat.y + 0.5 - hit.point.y) * 1.5, seat.z - hit.point.z);
           if (d < gap) [best, gap] = [seat, d];
         }
       }
-      if (!best) return;
+      if (!best || (anywhere && gap > 90)) return;
       if (seated ? hit.distance < 45 : near && !whole && best.stand === near.stand && best.block === near.block) onSeat(best);
       else onNear(best);
     };
@@ -231,6 +236,13 @@ function Eyes({ light }: { light: number }) {
     const goal = BRIGHT * Math.min(1.9, 1 / light);
     gl.toneMappingExposure += (goal - gl.toneMappingExposure) * (1 - Math.exp(-dt * 3));
   });
+  return null;
+}
+
+/** From high above a track the ground's layers are too close to tell apart, unless the picture starts further off. */
+function Lens({ near }: { near: number }) {
+  const camera = useThree((t) => t.camera);
+  useEffect(() => void (camera.near = near), [camera, near]);
   return null;
 }
 
@@ -255,7 +267,8 @@ function usePlace({ stadium: s, seated, near, whole }: Pick<Props, "stadium" | "
     const stand = near && s.stands.find((t) => t.code === near.stand)!;
     let fit: ReturnType<typeof frame> | undefined;
     let fitted = 0;
-    const size = s.wall.radius + (s.stretch?.by ?? 0);
+    const size = reach(s);
+    const ahead = seated && s.circuit ? Math.max(30, nearest(s, seated.x, seated.z).away) : 0;
     return {
       key: seated?.id ?? (near ? `near ${near.stand} ${whole ? "" : near.block}` : ""),
       limit: seated ? [2.9, 1.1] : near ? [0.5, 0.3] : [Math.PI * 2, 0.6],
@@ -264,8 +277,9 @@ function usePlace({ stadium: s, seated, near, whole }: Pick<Props, "stadium" | "
       goal: (drag, pos, aim, tall, wide) => {
         if (seated) {
           pos.set(seated.x, seated.y + EYE_HEIGHT, seated.z);
-          const turned = Math.atan2(pos.x, pos.z) + drag.x;
-          const tipped = Math.atan2(-pos.y + 1, Math.hypot(pos.x, pos.z)) + 0.05 + drag.y;
+          // Towards the middle of the field, or straight out over the track.
+          const turned = (ahead ? Math.PI - seated.bearing * RAD : Math.atan2(pos.x, pos.z)) + drag.x;
+          const tipped = Math.atan2(-pos.y + 1, ahead || Math.hypot(pos.x, pos.z)) + 0.05 + drag.y;
           aim.set(-Math.sin(turned) * Math.cos(tipped), Math.sin(tipped), -Math.cos(turned) * Math.cos(tipped)).multiplyScalar(10).add(pos);
           return tall ? 62 : 74;
         }
@@ -280,15 +294,17 @@ function usePlace({ stadium: s, seated, near, whole }: Pick<Props, "stadium" | "
           aim.set(-Math.sin(turned) * Math.cos(tipped), Math.sin(tipped), -Math.cos(turned) * Math.cos(tipped)).multiplyScalar(10).add(pos);
           return across;
         }
-        const round = 205 * RAD - drag.x;
-        const high = 0.8 - drag.y * 0.9;
-        const far = size * (tall ? 3.1 : 2.75);
+        // The track is long from north to south, so it lies across a wide window and up a tall one.
+        const round = (s.circuit ? (tall ? 170 : 112) : 205) * RAD - drag.x;
+        const high = (s.circuit ? 0.86 : 0.8) - drag.y * 0.9;
+        const far = size * (s.circuit ? (tall ? 2.2 : 2.05) : tall ? 3.1 : 2.75);
         pos.set(Math.sin(round) * Math.cos(high) * far, Math.max(12, Math.sin(high) * far), -Math.cos(round) * Math.cos(high) * far);
         aim.set(0, 0, 0);
         return tall ? 50 : 56;
       },
       // Fly in over the field, not through a roof.
       arc: (pos, bump, distance) => {
+        if (s.circuit) return void (pos.y += bump * distance * 0.12);
         if (distance < 60) return void (pos.y += bump * Math.min(0.6, distance * 0.05));
         pos.x *= 1 - bump * 0.5;
         pos.z *= 1 - bump * 0.5;
@@ -323,13 +339,14 @@ export default function Stadium3D(props: Props) {
   const shapes = useMemo(() => ({ far: shell(1, false), close: shell(6, true) }), []);
   return (
     <Canvas shadows dpr={[1, 1.75]} gl={{ antialias: true, powerPreference: "high-performance" }} camera={{ near: 0.25, far: 5200 }} style={{ touchAction: "none" }} onCreated={({ gl }) => Object.assign(gl, { toneMapping: THREE.ACESFilmicToneMapping, toneMappingExposure: BRIGHT })}>
-      <fogExp2 attach="fog" args={[night ? "#22242e" : "#c3ced2", 0.00062]} />
+      <fogExp2 attach="fog" args={[night ? "#22242e" : "#c3ced2", s.circuit ? 0.0003 : 0.00062]} />
       <Rig place={place} covered={props.covered} />
       <Light stadium={s} start={start} night={night} />
       <Ground stadium={s} night={night} />
       <Surroundings stadium={s} night={night} />
       {blocks.map((b) => <BlockSeats key={`${b.stand.code} ${b.number}`} block={b} sold={props.sold} picked={props.picked} seated={seated} shapes={shapes} />)}
       {!seated && !near && <Names stadium={s} />}
+      <Lens near={seated ? 0.25 : s.circuit ? (near ? 1 : 8) : 0.25} />
       <Eyes light={looking ? looking.light[looking.seats.indexOf(near!)] ** 1.5 : 1} />
       <Pace />
       <Taps {...props} />

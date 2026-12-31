@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { Loop } from "@/components/ground";
 import TopBar from "@/components/top-bar";
 import { getCities, getUser } from "@/lib/api";
 
@@ -25,6 +26,15 @@ export default async function Cities() {
             </li>
           ))}
         </ul>
+        <Link href="/in/delhi?kind=racing" className="group mt-4 block bg-board p-1.5 text-black outline-offset-4 focus-visible:outline-2 focus-visible:outline-white md:mt-6">
+          <span className="flex min-h-32 items-center gap-5 border-[3px] border-black px-4 py-3 group-hover:bg-black group-hover:text-board md:min-h-40 md:gap-8 md:px-8">
+            <Loop className="h-24 shrink-0 md:h-32" />
+            <span className="leading-tight font-bold [font-stretch:85%]">
+              <span className="block text-3xl md:text-5xl">Formula 1</span>
+              <span className="mt-1 block text-lg md:text-2xl">Buddh International Circuit, near Delhi</span>
+            </span>
+          </span>
+        </Link>
       </main>
     </>
   );

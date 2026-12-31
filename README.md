@@ -2,11 +2,11 @@
 
 See the view from your seat before you book it.
 
-Standpoint is a seat-booking platform for Indian venues: cinemas first, then cricket and football stadiums. You sit in any seat in 3D, compare a few, and pick. The booking engine behind it has one job: never sell the same seat twice, even when thousands of people want it at once.
+Standpoint is a seat-booking platform for Indian venues: cinemas, cricket and football stadiums, and a Formula 1 circuit. You sit in any seat in 3D, compare a few, and pick. The booking engine behind it has one job: never sell the same seat twice, even when thousands of people want it at once.
 
 [![From the whole ground to one seat](docs/images/demo.gif)](docs/demo.mp4)
 
-[Watch a full booking, from sign-up to ticket](docs/demo.mp4) (73 seconds).
+[Watch a full booking, from sign-up to ticket, then a seat at the circuit](docs/demo.mp4) (100 seconds).
 
 ## The test that matters
 
@@ -26,9 +26,15 @@ Standpoint is a seat-booking platform for Indian venues: cinemas first, then cri
 
 ![One stand up close, before picking a block](docs/images/stand.jpg)
 
-![The view from seat H15, with its price, view score and when the sun leaves it](docs/images/ground-seat.jpg)
+![The view from seat E14, with its price, view score and when the sun leaves it](docs/images/ground-seat.jpg)
 
 ![The ticket, with a QR code that works once at the door](docs/images/ticket.png)
+
+![A whole Formula 1 circuit, with its stands named](docs/images/circuit.jpg)
+
+![The pit straight from an upper seat in the main grandstand](docs/images/circuit-seat.jpg)
+
+![The sign-in page, laid out like a ticket](docs/images/welcome.png)
 
 ![Choosing a city from railway station boards](docs/images/cities.png)
 
@@ -36,9 +42,9 @@ Standpoint is a seat-booking platform for Indian venues: cinemas first, then cri
 
 ![The cinema hall in 3D, with free and taken seats](docs/images/hall.png)
 
-![The view from seat H14 during Carrom, with the film lighting the hall](docs/images/seat-view.png)
+![The view from seat D11 during Kode, with the film lighting the hall](docs/images/seat-view.png)
 
-![On a phone: the hall, the rows up close, and the view from a seat](docs/images/phone.png)
+![On a phone: signing in, the whole circuit, and the view from a seat](docs/images/phone.png)
 
 ## What works today
 
@@ -49,7 +55,10 @@ Standpoint is a seat-booking platform for Indian venues: cinemas first, then cri
 - Compare up to ten seats by view and price
 - A flat seat map that works by keyboard and screen reader, and takes over when a device has no 3D
 - A cricket and a football ground in each of the seven cities, up to 67,000 seats, with stands, tiers, roofs and streets that follow real ones. Pick a stand to see all of it, then a block, then a seat, and see how far off the pitch is and when the sun leaves you. [What's measured and what's estimated](docs/grounds.md)
-- Accounts, seven cities, and a rolling week of films, with cricket and football fixtures in every city
+- The Buddh International Circuit, with 93,010 seats in 16 stands, cars going round, and how much of the track each seat sees
+- Ten or eleven real cinemas in each of seven cities, and a rolling week of films, with cricket and football fixtures between real teams
+- Some seats already taken in every show, in groups, so a new one never looks empty
+- Sign in by email, Google or GitHub
 - Showtimes by cinema and day, each opening the hall with that film on its screen
 - Hold up to ten seats for five minutes, all or none, with a clock that shows what's left
 - Pay through Razorpay's test mode, then get a signed QR ticket for each seat that works once at the door
@@ -57,7 +66,7 @@ Standpoint is a seat-booking platform for Indian venues: cinemas first, then cri
 - When a sale is busy, a waiting line in arrival order that shows your number
 - With a free TMDB key: every film TMDB lists in Indian theatres now, with each city's own language first and a language filter, their pictures on the hall's screen, and their trailers from your seat
 
-Payments are test payments, so no real money moves. Every venue name and team is fictional, and so is every showtime. The films are real if you add a TMDB key, and made up if you don't. Stadium map data © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors.
+Payments are test payments, so no real money moves. The cinemas, grounds and teams are real, and named only to say which is which: none of them has anything to do with this project. Every showtime, fixture and price is made up. The films are real if you add a TMDB key, and made up if you don't. Map data and most cinema names © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors.
 
 ## Run it
 
@@ -117,16 +126,29 @@ Trailers play in YouTube's own player, laid over the screen, because YouTube's r
 
 This product uses the TMDB API but is not endorsed or certified by TMDB.
 
+### Signing in
+
+Accounts live in a separate [auth service](https://github.com/DhiranReddy/auth-service), at `https://auth.dhiranreddy.cyou`. Standpoint has to be registered there once, by whoever holds the service's admin key:
+
+```bash
+curl -X POST https://auth.dhiranreddy.cyou/admin/projects \
+  -H "X-Admin-Key: $ADMIN_API_KEY" -H "Content-Type: application/json" \
+  -d '{"id":"standpoint","name":"Standpoint","redirect_urls":["http://localhost:3000/api/auth/callback","https://standpoint-tickets.onrender.com/api/auth/callback"]}'
+```
+
+The addresses are where Google and GitHub sign-in may come back to, so list every address the site runs at. To use your own copy of the service, set `AUTH_URL` and `AUTH_PROJECT` for the API. Until the project is registered you can look around, but not sign in.
+
 ### Paying
 
-Everything up to the Pay button works without any setup. To pay without a Razorpay account, run `python3 tools/fake_razorpay.py` and start the API (without Docker) with the settings it prints. It sends the same signed webhook the real one does.
+Everything up to the Pay button works without any setup. To pay without a Razorpay account, run `python3 tools/fake_razorpay.py` and start the API (without Docker) with the settings it prints. It signs its answers the same way the real one does.
 
 To use Razorpay itself:
 
-1. In the Razorpay dashboard, switch to test mode and make an API key.
-2. Give port 3000 a public address with a tunnel such as `cloudflared tunnel --url http://localhost:3000`, because Razorpay can't reach your machine.
-3. Add a webhook to `https://<that address>/api/razorpay/webhook` for `payment.captured` and `order.paid`, with a secret you choose.
-4. Set `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET` and `RAZORPAY_WEBHOOK_SECRET` for the API. With Docker, put them in a `.env` file beside `compose.yaml`.
+1. In the Razorpay dashboard, switch to test mode and [make an API key](https://dashboard.razorpay.com/app/website-app-settings/api-keys).
+2. Put `RAZORPAY_KEY_ID` and `RAZORPAY_KEY_SECRET` in the `.env` file beside `compose.yaml`, and restart the API.
+3. Book a seat, and pay with one of [Razorpay's test cards](https://razorpay.com/docs/payments/payments/test-card-details/).
+
+That is enough on your own machine. Once the site is online, also add a webhook to `https://<your site>/api/razorpay/webhook` for `payment.captured` and `order.paid`, and set its secret as `RAZORPAY_WEBHOOK_SECRET`. It catches payments from people who close the page before it hears back.
 
 Live keys are refused.
 
@@ -157,7 +179,8 @@ With Docker's database instead, make it with `docker compose exec db createdb -U
 
 1. Fork this repository, then in Render choose New, then Blueprint, and pick your fork.
 2. Render asks for four keys. All are optional: `TMDB_API_KEY` for real films, and the three `RAZORPAY_` ones for test payments. Without them the films are made up and nobody can pay.
-3. For payments, add a webhook in Razorpay's test mode to `https://<your site>/api/razorpay/webhook`, as in [Paying](#paying).
+3. Register your site's address with the auth service, as in [Signing in](#signing-in). Without that nobody can sign in.
+4. For payments, add a webhook in Razorpay's test mode to `https://<your site>/api/razorpay/webhook`, as in [Paying](#paying).
 
 Free plans have limits: the site and the API each sleep after 15 quiet minutes and take about a minute to wake, and [the free database expires after 30 days](https://render.com/docs/free).
 
@@ -165,11 +188,11 @@ Free plans have limits: the site and the API each sleep after 15 quiet minutes a
 
 Every seat somebody has is one row in `show_seats`, and its primary key is the show and the seat. Holding seats is a single insert that can only replace a row whose five minutes are up. If it gets fewer seats than were asked for, the whole transaction is undone. So when forty people press the button together, Postgres picks one, and the [tests](api/tests/test_booking.py) check that it does.
 
-A seat is sold only when Razorpay's signed webhook arrives, never because the browser said so. If the payment comes after the hold ran out, the buyer still gets the seats if they're free, and a refund if they aren't.
+A seat is sold only on Razorpay's word: either its signed webhook, or a signed receipt that the API checks and then looks up with Razorpay itself. The browser saying so is never enough. If the payment comes after the hold ran out, the buyer still gets the seats if they're free, and a refund if they aren't.
 
 ## Accounts
 
-Passwords are hashed with scrypt. The session is a random token in an HTTP-only cookie, and the database keeps only its hash. Eight wrong passwords for one email from one address pause sign-in for 15 minutes, and so do fifty from anywhere. Set `COOKIE_SECURE=1` when serving over HTTPS; the API then also insists on a `TICKET_SECRET`, which signs the tickets.
+The auth service keeps the passwords, and the form sends them straight there. Standpoint never sees one. It gets a short-lived token, asks the service whose it is and that it was made for Standpoint, then sets its own cookie: a random token whose hash is all the database keeps. Set `COOKIE_SECURE=1` when serving over HTTPS; the API then also insists on a `TICKET_SECRET`, which signs the tickets.
 
 ## How the hall is made
 
@@ -196,9 +219,9 @@ Each ground is one file in [web/venues](web/venues) that the site and the API bo
 
 - The frame rate hasn't been measured on a real mid-range Android phone.
 - Payments have only been tried with the stand-in, not with real Razorpay test keys.
-- A forgotten password can't be reset, because that needs an email service.
 - Every cinema uses the same hall.
 - The Delhi cricket ground has at least 19% fewer seats than the published figures, which disagree with each other.
+- The circuit's ground is flat. The real one rises and falls.
 
 The goals and booking rules are in [docs/design.md](docs/design.md).
 

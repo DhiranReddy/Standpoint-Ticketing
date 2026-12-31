@@ -11,6 +11,7 @@ import hyderabadFootball from "./hyderabad-football.json";
 import chennaiFootball from "./chennai-football.json";
 import mumbaiFootball from "./mumbai-football.json";
 import delhiFootball from "./delhi-football.json";
+import delhiRacing from "./delhi-racing.json";
 import kolkataFootball from "./kolkata-football.json";
 import kochiFootball from "./kochi-football.json";
 
@@ -23,5 +24,5 @@ export const SEAT_PAPER: Record<Colour, string> = {
   yellow: "bg-gold", red: "bg-recliner", blue: "bg-silver", orange: "bg-recliner", green: "bg-silver", mint: "bg-silver", cream: "bg-gold", grey: "bg-silver", sky: "bg-silver", navy: "bg-silver",
 };
 
-/** Real grounds' shapes under fictional names. Sources and estimates are in docs/grounds.md. All but the first are written by tools/grounds.py. */
-export const STADIUMS = Object.fromEntries([bengaluruCricket, hyderabadCricket, chennaiCricket, mumbaiCricket, delhiCricket, kolkataCricket, kochiCricket, bengaluruFootball, hyderabadFootball, chennaiFootball, mumbaiFootball, delhiFootball, kolkataFootball, kochiFootball].map((s) => [s.id, s as unknown as Stadium]));
+/** Real grounds. Sources and estimates are in docs/grounds.md. All but the first are written by tools/grounds.py. */
+export const STADIUMS = Object.fromEntries([bengaluruCricket, hyderabadCricket, chennaiCricket, mumbaiCricket, delhiCricket, kolkataCricket, kochiCricket, bengaluruFootball, hyderabadFootball, chennaiFootball, mumbaiFootball, delhiFootball, delhiRacing, kolkataFootball, kochiFootball].map((s) => [s.id, s as unknown as Stadium]));

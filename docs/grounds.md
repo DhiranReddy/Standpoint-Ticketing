@@ -1,8 +1,8 @@
-# The fourteen grounds
+# The fifteen grounds
 
-Each city has a cricket and a football ground. Their shapes follow real stadiums, as far as public sources show them. Their names are fictional. This page says what was measured, what was read off plans and photos, and what is a guess.
+Each city has a cricket and a football ground, and Delhi has a Formula 1 circuit. Their shapes and names follow the real ones, as far as public sources show them. None of the owners, teams or leagues has anything to do with this project. This page says what was measured, what was read off plans and photos, and what is a guess.
 
-No official row-by-row plan is public for any of them. So a row and seat number here will not match the one printed on a real ticket.
+The fixtures are invented. No official row-by-row plan is public for any ground. So a row and seat number here will not match the one printed on a real ticket.
 
 ## How each part was found
 
@@ -39,6 +39,8 @@ Published figures are from each stadium's Wikipedia page, read on 31 December 20
 | Delhi football | Jawaharlal Nehru Stadium, Delhi | 58,240 | [60,254](https://en.wikipedia.org/wiki/Jawaharlal_Nehru_Stadium,_Delhi) | -3% |
 | Kolkata football | Salt Lake Stadium | 67,519 | [68,000](https://en.wikipedia.org/wiki/Salt_Lake_Stadium) | -1% |
 
+| Delhi racing | Buddh International Circuit | 93,010 | [110,000](https://en.wikipedia.org/wiki/Buddh_International_Circuit) | -15% |
+
 **The two that don't fit:** both were redrawn from rows counted in satellite views, with photos for the floors hidden from above. We did not pad or trim either one to reach a published total, because the published totals disagree with each other.
 
 - **Delhi cricket, 28,378.** Published figures run from [35,200](https://cricket.one/arun-jaitley-stadium-delhi/arun-jaitley-stadium/651c0583ef3968cb520d7643) through [37,499](https://www.webjosh.com/article/2023-odi-world-cup-venues-arun-jaitley-stadium-%E2%80%94-capacity-pitch-info-and-areas-that-need-attention-premium-1695731454-18118) to [41,000](https://en.wikipedia.org/wiki/Arun_Jaitley_Cricket_Stadium), and some reports say 48,000 or 55,000. Ours is 19% short of the lowest and 31% short of the 41,000 in the table. We don't know where the rest are.
@@ -66,6 +68,8 @@ Numbers in the second column are OpenStreetMap way ids.
 | Delhi football | [243329149](https://www.openstreetmap.org/way/243329149) | The roof architects gmp, Punjab FC's gate map | Row counts |
 | Kolkata football | [28223030](https://www.openstreetmap.org/way/28223030) | Mohun Bagan's ticket plan, photos | Heights of the three tiers |
 
+| Delhi racing | The racing line and pit lane, and stands measured on satellite views | Satellite views | Rows, heights and stand names. More [below](#the-circuit-in-detail) |
+
 Photos were only looked at. None is copied into this project.
 
 ## Changing a ground
@@ -78,6 +82,32 @@ python3 tools/around.py kochi-cricket
 ```
 
 The tests in `web/lib/stadium.test.ts` check every ground: no two seats share a space, no seat is on the field or outside the wall, and there is headroom under every tier and roof.
+
+## The circuit in detail
+
+| What | Where it comes from |
+|---|---|
+| The track's line and direction | [OpenStreetMap](https://www.openstreetmap.org/copyright), © contributors, ODbL |
+| Both ends of each stand's front row, and the pit building | Measured on satellite views |
+| Which stands have white fabric roofs, a solid roof, or none | Satellite views |
+
+**Estimated:** rows, heights, stand names, how wide the road is, and so the seat total. Prices are ours. The cars, their colours and their speeds are made up. The land is drawn flat, though the real circuit rises and falls, so real seats may see more or less than ours.
+
+"Within view" counts the track in front of a seat and less than 450 metres away. It leaves out nothing for trees, garages or other stands in the way, so it is the most you would see.
+
+## Who plays where
+
+| City | Cricket | Football |
+|---|---|---|
+| Bengaluru | Royal Challengers Bengaluru | Bengaluru FC |
+| Hyderabad | Sunrisers Hyderabad | Sreenidi Deccan FC |
+| Chennai | Chennai Super Kings | Chennaiyin FC |
+| Mumbai | Mumbai Indians | Mumbai City FC |
+| Delhi | Delhi Capitals | Sporting Club Delhi |
+| Kolkata | Kolkata Knight Riders | Mohun Bagan Super Giant |
+| Kochi | Kochi Blue Tigers | Kerala Blasters FC |
+
+Two of these are the nearest fit. Hyderabad has no club in the [2026–27 Indian Super League](https://en.wikipedia.org/wiki/2026%E2%80%9327_Indian_Super_League), so Sreenidi Deccan stand in, though their own home is the Deccan Arena. Kochi has no Indian Premier League side, so it has its Kerala Cricket League one.
 
 ## Bengaluru cricket in detail
 

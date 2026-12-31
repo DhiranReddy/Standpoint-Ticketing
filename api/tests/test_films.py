@@ -1,4 +1,6 @@
 """Real films from TMDB, and the made-up ones that stand in without it."""
+from datetime import timedelta
+
 import pytest
 
 import films
@@ -150,7 +152,7 @@ def test_every_film_plays_every_day_in_every_city(api, week, monkeypatch):
 def test_each_city_puts_its_own_language_first(api, week, monkeypatch):
     many(monkeypatch, 40)
     week()
-    day = main.today() + main.timedelta(days=2)
+    day = main.today() + timedelta(days=2)
     seen = {c: [e["language"] for e in api.get(f"/api/cities/{c}", params={"day": day}).json()["events"]] for c in ("bengaluru", "chennai")}
     assert seen["bengaluru"] == ["Kannada"] * 10 + ["Tamil"] * 30
     assert seen["chennai"] == ["Tamil"] * 30 + ["Kannada"] * 10
@@ -162,7 +164,7 @@ def test_each_city_puts_its_own_language_first(api, week, monkeypatch):
 def test_a_film_released_midweek_joins_the_days_already_listed(api, week, monkeypatch):
     many(monkeypatch, 20)
     week()
-    day = {"day": main.today() + main.timedelta(days=3)}
+    day = {"day": main.today() + timedelta(days=3)}
     before = api.get("/api/cities/delhi", params=day).json()["events"]
     with main.pool.connection() as db:
         db.execute("UPDATE events SET seen_on = seen_on - 1")

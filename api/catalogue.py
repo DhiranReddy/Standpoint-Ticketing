@@ -1,7 +1,9 @@
-"""The fictional listings: cities, venues, films, matches, and a rolling week of shows."""
+"""The listings: real cities, cinemas, grounds and teams, with made-up fixtures, showtimes and prices, a week at a time."""
 import hashlib
 import json
 import math
+import re
+import unicodedata
 from datetime import date, datetime, time, timedelta
 from itertools import chain
 from pathlib import Path
@@ -27,44 +29,73 @@ LOCAL = {
     "delhi": {"Hindi", "Punjabi"}, "kolkata": {"Bengali"}, "kochi": {"Malayalam"},
 }
 
-# slug, city, name, local name, area, kind, 3D model
-VENUES = [
-    ("kaveri-talkies", "bengaluru", "Kaveri Talkies", "ಕಾವೇರಿ ಟಾಕೀಸ್", "Malleshwaram", "cinema", "cinema"),
-    ("sampige-cinema", "bengaluru", "Sampige Cinema", None, "Jayanagar", "cinema", "cinema"),
-    ("lakeside-screens", "bengaluru", "Lakeside Screens", None, "Whitefield", "cinema", "cinema"),
-    ("garden-city-oval", "bengaluru", "Garden City Oval", None, "Central Bengaluru", "cricket", None),
-    ("ulsoor-arena", "bengaluru", "Ulsoor Arena", None, "Kasturba Road", "football", None),
-    ("musi-talkies", "hyderabad", "Musi Talkies", None, "Himayatnagar", "cinema", "cinema"),
-    ("banjara-screens", "hyderabad", "Banjara Screens", None, "Banjara Hills", "cinema", "cinema"),
-    ("deccan-oval", "hyderabad", "Deccan Oval", None, "Uppal", "cricket", None),
-    ("marina-talkies", "chennai", "Marina Talkies", None, "Triplicane", "cinema", "cinema"),
-    ("adyar-screens", "chennai", "Adyar Screens", None, "Adyar", "cinema", "cinema"),
-    ("coromandel-oval", "chennai", "Coromandel Oval", None, "Triplicane", "cricket", None),
-    ("harbour-talkies", "mumbai", "Harbour Talkies", None, "Fort", "cinema", "cinema"),
-    ("bandra-screens", "mumbai", "Seaface Screens", None, "Bandra West", "cinema", "cinema"),
-    ("western-oval", "mumbai", "Western Oval", None, "Churchgate", "cricket", None),
-    ("jamun-talkies", "delhi", "Jamun Talkies", None, "Karol Bagh", "cinema", "cinema"),
-    ("southside-screens", "delhi", "Southside Screens", None, "Saket", "cinema", "cinema"),
-    ("yamuna-oval", "delhi", "Yamuna Oval", None, "Daryaganj", "cricket", None),
-    ("hooghly-talkies", "kolkata", "Hooghly Talkies", None, "Shyambazar", "cinema", "cinema"),
-    ("lakeview-screens", "kolkata", "Lakeview Screens", None, "Ballygunge", "cinema", "cinema"),
-    ("maidan-oval", "kolkata", "Maidan Oval", None, "Maidan", "cricket", None),
-    ("bidhan-ground", "kolkata", "Bidhan Ground", None, "Salt Lake", "football", None),
-    ("backwater-talkies", "kochi", "Backwater Talkies", None, "Fort Kochi", "cinema", "cinema"),
-    ("palarivattom-screens", "kochi", "Palm Screens", None, "Palarivattom", "cinema", "cinema"),
-    ("golconda-screens", "hyderabad", "Golconda Screens", None, "Gachibowli", "cinema", "cinema"),
-    ("musi-ground", "hyderabad", "Musi Ground", None, "Gachibowli", "football", None),
-    ("kapali-talkies", "chennai", "Kapali Talkies", None, "Mylapore", "cinema", "cinema"),
-    ("kotturpuram-ground", "chennai", "Kotturpuram Ground", None, "Periamet", "football", None),
-    ("lakefront-screens", "mumbai", "Lakefront Screens", None, "Powai", "cinema", "cinema"),
-    ("seaface-ground", "mumbai", "Seaface Ground", None, "Andheri West", "football", None),
-    ("papankala-screens", "delhi", "Papankala Screens", None, "Dwarka", "cinema", "cinema"),
-    ("yamuna-ground", "delhi", "Yamuna Ground", None, "Pragati Vihar", "football", None),
-    ("bridge-talkies", "kolkata", "Bridge Talkies", None, "Howrah", "cinema", "cinema"),
-    ("marine-screens", "kochi", "Marine Screens", None, "Marine Drive", "cinema", "cinema"),
-    ("periyar-oval", "kochi", "Periyar Oval", None, "Kaloor", "cricket", None),
-    ("vembanad-ground", "kochi", "Vembanad Ground", None, "Kaloor", "football", None),
+# Real cinemas, by city: name and part of town. From OpenStreetMap, © its contributors, ODbL. They all use the one hall we've drawn.
+CINEMAS = {
+    "bengaluru": (
+        ("Urvashi", "Lalbagh Road"), ("PVR Orion Mall", "Rajajinagar"), ("INOX Garuda Mall", "Magrath Road"), ("PVR Director's Cut", "Brigade Road"),
+        ("Navarang", "Rajajinagar"), ("INOX Lido", "Ulsoor"), ("PVR Nexus", "Koramangala"), ("Cinépolis Royal Meenakshi Mall", "Bannerghatta Road"),
+        ("PVR Phoenix Marketcity", "Mahadevapura"), ("INOX Mantri Square", "Malleshwaram"), ("Veeresh", "Magadi Road"),
+    ),
+    "hyderabad": (
+        ("Prasads", "Necklace Road"), ("AMB Cinemas", "Gachibowli"), ("AAA Cinemas", "Ameerpet"), ("Sandhya 70mm", "RTC X Roads"),
+        ("Sudarshan 35mm", "RTC X Roads"), ("Devi 70mm", "RTC X Roads"), ("PVR Nexus Mall", "Kukatpally"), ("INOX GVK One", "Banjara Hills"),
+        ("Cinépolis Mantra Mall", "Attapur"), ("BR Hitech", "Madhapur"), ("Tivoli", "Secunderabad"),
+    ),
+    "chennai": (
+        ("Sathyam", "Royapettah"), ("Escape", "Royapettah"), ("AGS Cinemas", "T Nagar"), ("Devi Cineplex", "Anna Salai"), ("Casino", "Anna Salai"),
+        ("Kamala", "Vadapalani"), ("Palazzo", "Vadapalani"), ("Rohini Silver Screens", "Koyambedu"), ("PVR VR Mall", "Anna Nagar"),
+        ("Vetri", "Chromepet"), ("Kasi", "Ashok Nagar"),
+    ),
+    "mumbai": (
+        ("Regal", "Colaba"), ("Eros", "Churchgate"), ("Metro INOX", "Marine Lines"), ("Liberty", "Marine Lines"),
+        ("Maratha Mandir", "Mumbai Central"), ("Plaza", "Dadar"), ("Gaiety Galaxy", "Bandra West"), ("Maison PVR", "Bandra Kurla Complex"),
+        ("PVR Juhu", "Juhu"), ("Miraj IMAX", "Wadala"), ("PVR ECX", "Andheri West"),
+    ),
+    "delhi": (
+        ("PVR Plaza", "Connaught Place"), ("Odeon", "Connaught Place"), ("PVR Rivoli", "Connaught Place"), ("Delite", "Daryaganj"),
+        ("PVR Priya", "Vasant Vihar"), ("PVR Director's Cut", "Vasant Kunj"), ("PVR Saket", "Saket"), ("Liberty", "Karol Bagh"),
+        ("Wave", "Rajouri Garden"), ("PVR Superplex", "Mall of India, Noida"), ("M2K", "Pitampura"),
+    ),
+    "kolkata": (
+        ("Priya", "Rashbehari"), ("Navina", "Tollygunge"), ("Nandan", "Rabindra Sadan"), ("INOX South City", "Jadavpur"),
+        ("INOX Quest", "Park Circus"), ("PVR Mani Square", "EM Bypass"), ("Star Theatre", "Hatibagan"), ("Prachi", "Sealdah"),
+        ("Hind INOX", "Ganesh Chandra Avenue"), ("Menoka", "Southern Avenue"), ("Basusree", "Hazra"),
+    ),
+    "kochi": (
+        ("PVR Lulu Mall", "Edappally"), ("PVR Forum Mall", "Maradu"), ("Cinépolis Centre Square", "MG Road"), ("Shenoys", "MG Road"),
+        ("Kavitha", "MG Road"), ("Padma", "MG Road"), ("Saritha Savitha Sangeetha", "Banerji Road"), ("Vanitha Vineetha", "Edappally"),
+        ("Sridar", "Shanmugham Road"), ("Q Cinemas", "Vyttila"),
+    ),
+}
+
+# Real grounds: city, kind, name, part of town. Each has its own 3D model, named after the city and the kind.
+GROUNDS = [
+    ("bengaluru", "cricket", "M. Chinnaswamy Stadium", "Cubbon Park"),
+    ("bengaluru", "football", "Sree Kanteerava Stadium", "Kasturba Road"),
+    ("hyderabad", "cricket", "Rajiv Gandhi International Cricket Stadium", "Uppal"),
+    ("hyderabad", "football", "G. M. C. Balayogi Athletic Stadium", "Gachibowli"),
+    ("chennai", "cricket", "M. A. Chidambaram Stadium", "Chepauk"),
+    ("chennai", "football", "Jawaharlal Nehru Stadium", "Periamet"),
+    ("mumbai", "cricket", "Wankhede Stadium", "Churchgate"),
+    ("mumbai", "football", "Mumbai Football Arena", "Andheri West"),
+    ("delhi", "cricket", "Arun Jaitley Stadium", "Feroz Shah Kotla"),
+    ("delhi", "football", "Jawaharlal Nehru Stadium", "Pragati Vihar"),
+    ("delhi", "racing", "Buddh International Circuit", "Greater Noida"),
+    ("kolkata", "cricket", "Eden Gardens", "Maidan"),
+    ("kolkata", "football", "Salt Lake Stadium", "Bidhannagar"),
+    ("kochi", "cricket", "Jawaharlal Nehru Stadium", "Kaloor"),
+    ("kochi", "football", "Jawaharlal Nehru Stadium", "Kaloor"),
 ]
+
+
+def slug(*words: str) -> str:
+    plain = unicodedata.normalize("NFKD", " ".join(words)).encode("ascii", "ignore").decode().lower()
+    return "-".join(re.findall(r"[a-z0-9]+", plain.replace("'", "")))
+
+
+# slug, city, name, local name, area, kind, 3D model
+VENUES = [(slug(name, area, city), city, name, None, area, "cinema", "cinema") for city, halls in CINEMAS.items() for name, area in halls]
+VENUES += [(f"{city}-{kind}", city, name, None, area, kind, None) for city, kind, name, area in GROUNDS]
 
 # slug, title, local title, language, certificate, minutes, genre, about
 FILMS = [
@@ -75,15 +106,15 @@ FILMS = [
     ("kite-season", "Kite Season", "గాలిపటం", "Telugu", "U", 109, "Family", "Three children, one rooftop and a string that must not be cut."),
 ]
 
-# city: cricket team and ground, football team and ground
+# city: the cricket side and the football club that play there. The fixtures between them are ours.
 TEAMS = {
-    "bengaluru": ("Bengaluru Herons", "garden-city-oval", "Ulsoor United", "ulsoor-arena"),
-    "hyderabad": ("Hyderabad Pearls", "deccan-oval", "Musi Rovers", "musi-ground"),
-    "chennai": ("Chennai Tides", "coromandel-oval", "Coromandel Albion", "kotturpuram-ground"),
-    "mumbai": ("Mumbai Harbour", "western-oval", "Seaface Athletic", "seaface-ground"),
-    "delhi": ("Delhi Rooks", "yamuna-oval", "Yamuna Wanderers", "yamuna-ground"),
-    "kolkata": ("Kolkata Lanterns", "maidan-oval", "Maidan Athletic", "bidhan-ground"),
-    "kochi": ("Kochi Monsoon", "periyar-oval", "Kochi Mariners", "vembanad-ground"),
+    "bengaluru": ("Royal Challengers Bengaluru", "Bengaluru FC"),
+    "hyderabad": ("Sunrisers Hyderabad", "Sreenidi Deccan FC"),
+    "chennai": ("Chennai Super Kings", "Chennaiyin FC"),
+    "mumbai": ("Mumbai Indians", "Mumbai City FC"),
+    "delhi": ("Delhi Capitals", "Sporting Club Delhi"),
+    "kolkata": ("Kolkata Knight Riders", "Mohun Bagan Super Giant"),
+    "kochi": ("Kochi Blue Tigers", "Kerala Blasters FC"),
 }
 
 
@@ -93,15 +124,27 @@ def fixtures():
     slug, kind, title, about, ground, days ahead, time, price
     """
     cities = list(TEAMS)
-    for kind, cup, at, times, price in (("cricket", "Southern Twenty20 Cup", 0, (time(19, 30), time(15, 30)), 500), ("football", "Coastal League", 2, (time(19, 0), time(17, 30)), 300)):
+    for at, (kind, about, times, price) in enumerate((("cricket", "Twenty20. An invented fixture.", (time(19, 30), time(15, 30)), 500), ("football", "An invented fixture.", (time(19, 0), time(17, 30)), 300))):
         for h, home in enumerate(cities):
             for week in range(1, len(cities)):
                 away = cities[(h + week) % len(cities)]
-                yield (f"{kind}-{home}-{away}", kind, f"{TEAMS[home][at]} v {TEAMS[away][at]}", cup, TEAMS[home][at + 1],
+                yield (f"{kind}-{home}-{away}", kind, f"{TEAMS[home][at]} v {TEAMS[away][at]}", about, f"{home}-{kind}",
                        7 * week + 1 + (2 * h + week) % 7, times[(h + week) % 2], price + 50 * (h % 5))
+    # A race weekend: the first Saturday and Sunday from then.
+    yield ("racing-delhi-qualifying", "racing", "Indian Grand Prix: Qualifying", "Formula 1. An invented weekend: the last real one here was in 2013.", "delhi-racing", 10, time(14, 0), 1500)
+    yield ("racing-delhi-race", "racing", "Indian Grand Prix: The Race", "Formula 1, 60 laps. An invented weekend: the last real one here was in 2013.", "delhi-racing", 10, time(15, 0), 1500)
 
 
 MATCHES = list(fixtures())
+
+
+def match_day(slug: str, ahead: int, today: date) -> date:
+    day = today + timedelta(days=ahead)
+    if not slug.startswith("racing-"):
+        return day
+    saturday = day + timedelta(days=(5 - day.weekday()) % 7)
+    return saturday + timedelta(days=slug.endswith("-race"))
+
 
 SLOTS = [time(10, 15), time(13, 30), time(16, 45), time(19, 30), time(22, 30)]
 # Screens in a cinema start five minutes apart, and the last one still begins before midnight.
@@ -118,6 +161,8 @@ STADIUMS = {p.stem: json.loads(p.read_text()) for p in sorted(HALLS.glob("*-*.js
 
 def walk(s: dict, bearing: float, r: float) -> float:
     """Metres along a row at distance r, from the end of the ground round to an angle. The same sum as walk in web/lib/stadium.ts."""
+    if track := s.get("circuit"):
+        return track["per"] * bearing
     if not (long := s.get("stretch")):
         return math.pi / 180 * r * bearing
     edge, arc, by = math.pi / 2 * s["field"]["radius"], math.pi / 2 * r, long["by"]
@@ -154,14 +199,19 @@ def hall_seats(model: str):
 
 
 def seed(db):
-    """Safe to run again: existing rows are left alone."""
+    """Safe to run again. Names follow this file; anything already booked stays as it was."""
     cur = db.cursor()
     cur.executemany("INSERT INTO cities VALUES (%s, %s, %s, %s, %s) ON CONFLICT DO NOTHING", [(*c, i) for i, c in enumerate(CITIES)])
-    cur.executemany("INSERT INTO venues VALUES (%s, %s, %s, %s, %s, %s, %s) ON CONFLICT (slug) DO UPDATE SET model = excluded.model, area = excluded.area",
+    cur.executemany("INSERT INTO venues VALUES (%s, %s, %s, %s, %s, %s, %s) ON CONFLICT (slug) DO UPDATE SET name = excluded.name, model = excluded.model, area = excluded.area",
                     [(*v[:6], v[6] or (f"{v[1]}-{v[5]}" if f"{v[1]}-{v[5]}" in STADIUMS else None)) for v in VENUES])
     cur.executemany(
         "INSERT INTO events (slug, title, local_title, language, certificate, minutes, genre, about, kind) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, 'movie') ON CONFLICT DO NOTHING", FILMS)
-    cur.executemany("INSERT INTO events (slug, kind, title, about) VALUES (%s, %s, %s, %s) ON CONFLICT DO NOTHING", [m[:4] for m in MATCHES])
+    cur.executemany("INSERT INTO events (slug, kind, title, about) VALUES (%s, %s, %s, %s) ON CONFLICT (slug) DO UPDATE SET title = excluded.title, about = excluded.about", [m[:4] for m in MATCHES])
+    # Venues we no longer list: a ground's matches move to the one that replaced it, and a cinema's shows go unless somebody booked one.
+    gone = {"known": [v[0] for v in VENUES]}
+    cur.execute("UPDATE shows s SET venue = v.city || '-' || v.kind FROM venues v WHERE v.slug = s.venue AND v.kind <> 'cinema' AND v.slug <> ALL(%(known)s)", gone)
+    cur.execute("DELETE FROM shows s USING venues v WHERE v.slug = s.venue AND v.slug <> ALL(%(known)s) AND NOT EXISTS (SELECT 1 FROM orders WHERE show_id = s.id)", gone)
+    cur.execute("DELETE FROM venues v WHERE v.slug <> ALL(%(known)s) AND NOT EXISTS (SELECT 1 FROM shows WHERE venue = v.slug)", gone)
     # Half a million seats take seconds to load, so only do it when a ground, or the way seats are named, has changed.
     drawing = "".join([json.dumps(STADIUMS), (HALLS / "cinema.json").read_text(), Path(__file__).read_text()])
     mark = hashlib.sha256(drawing.encode()).hexdigest()
@@ -202,7 +252,7 @@ def add_shows(db, today: date, real: list[tuple[str, str]] = ()):
         for day in (today + timedelta(days=d) for d in range(DAYS)):
             on = playing.get((city, day), set())
             # Extra shows go last, so they are what's dropped if a day is full.
-            deck = [slug for slug, _ in films if slug not in on] + ([] if on else list(lead) * 3)
+            deck = [slug for slug, _ in films if slug not in on] + ([] if on else list(lead) * len(cinemas))
             free = [(venue, at) for screen in range(SCREENS) for venue in cinemas for slot in SLOTS
                     if (at := datetime.combine(day, slot, IST) + screen * GAP) > now and (venue, at) not in used][:len(deck)]
             deck = deck[:len(free)]
@@ -217,7 +267,7 @@ def add_shows(db, today: date, real: list[tuple[str, str]] = ()):
                SELECT %s, %s, %s, 'Match', %s, %s
                WHERE NOT EXISTS (SELECT 1 FROM shows WHERE event = %s AND starts_at > now())
                ON CONFLICT DO NOTHING""",
-            (slug, venue, datetime.combine(today + timedelta(days=ahead), at, IST), price,
+            (slug, venue, datetime.combine(match_day(slug, ahead, today), at, IST), price,
              datetime.combine(today + timedelta(days=max(2, ahead - 5)), time(10, 0), IST), slug))
     # Seats open as soon as the ground can be drawn, and the listing shows its real cheapest price.
     cur.execute("""UPDATE shows s SET on_sale_at = NULL, price_from = p.price FROM venues v JOIN (SELECT model, min(price) AS price FROM seats GROUP BY model) p USING (model)

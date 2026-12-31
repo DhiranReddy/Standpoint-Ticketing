@@ -5,7 +5,7 @@
 Measured: centres and outlines from OpenStreetMap, and where stands and roofs start and stop from satellite views at a
 known scale. Read off public seating plans: which stands there are, their order and how many tiers. Estimated: tier
 heights, row depths and row counts, fitted to those outlines and to the published capacity. The sources and what is
-estimated at each ground are in docs/grounds.md. Venue names are made up; stands named after people get plain names.
+estimated at each ground are in docs/grounds.md. Stands named after people get plain names.
 """
 import json
 import math
@@ -334,7 +334,38 @@ def kolkata_football():
     }
 
 
+def delhi_racing():
+    # Front corners of each stand, measured on satellite views, right to left as you face the track. x is east and z is south.
+    per, parts = 5.5, [
+        ("M", (92, 57), (-57, -354)), ("T1", (-83.8, -409.6), (-122.6, -513.6)), ("T3", (166, -780), (210, -652)), ("T4", (452, 225), (497, 430)), ("SE", (462, 492), (358, 435)),
+        ("WS", (-292, 158), (-280, 55)), ("WN", (-279, 45), (-272, -14)), ("L", (-66, 48), (30, 105)), ("IN", (-67, 255), (-84, 445)),
+        ("P1", (-233, 887), (-277, 887)), ("P2", (-281, 891), (-322, 885.5)), ("P3", (-324, 882.5), (-362.6, 865.7)), ("P4", (-363.2, 866.5), (-398.5, 840)), ("P5", (-399.7, 835.8), (-425, 803.5)), ("P6", (-426, 802), (-438, 762)),
+    ]
+    runs, slot, bearing = [], {}, 0
+    for code, a, b in parts:
+        slot[code] = (round(bearing, 3), round(bearing + math.dist(a, b) / per, 3))
+        runs.append({"from": slot[code][0], "to": slot[code][1], "a": a, "b": b})
+        bearing += math.dist(a, b) / per + 1.5
+    assert bearing < 360
+    one = lambda code, name, price, rows, *seats, panels=None: stand(code, name, slot[code], price, bank(100, 2.6, 0.85, 0.38, *seats or [("grey", rows)]), panels=panels)  # noqa: E731
+    stands = [
+        stand("ML", "Main Grandstand Lower", slot["M"], 9000, bank(100, 2.6, 0.85, 0.36, ("grey", 6), ("blue", 20)), panels=["blue", "blue", "grey"]),
+        stand("MU", "Main Grandstand Upper", slot["M"], 15000, bank(124, 13.5, 0.85, 0.5, ("blue", 30)), panels=["blue", "blue", "grey"]),
+        one("T1", "Turn 1 Stand", 7500, 31), one("T3", "Turn 3 Stand", 5000, 21), one("T4", "Turn 4 Stand", 4000, 18, panels=["grey", "sky", "grey"]), one("SE", "South-East Stand", 3500, 23, panels=["grey", "sky"]),
+        one("WS", "West Stand South", 4500, 23), one("WN", "West Stand North", 4500, 23), one("L", "Last Corner Stand", 6000, 20, panels=["grey", "grey", "sky"]), one("IN", "Inner Stand", 3500, 20, panels=["sky", "grey"]),
+        *(one(f"P{n}", f"Parabolica Stand {n}", 2500, 19) for n in range(1, 7)),
+    ]
+    over = lambda code, back: roof(slot[code], "fabric", (99, 11.5 + (back - 118) * 0.25), (back, 14 + (back - 118) * 0.45))  # noqa: E731
+    return {
+        "place": {"lat": 28.3493, "lon": 77.5345}, "field": {"radius": 99, "rope": 0, "turn": 0}, "wall": {"radius": 156}, "steel": "#d5d8d8", "top": 40, "blockWidth": 14.6,
+        "circuit": {"per": per, "width": 13, "line": json.loads(Path(__file__).with_name("buddh.json").read_text()), "pits": {"at": [60, -204], "long": 385, "deep": 34, "along": -20}, "runs": runs},
+        "stands": stands, "masts": [],
+        "roofs": [roof(slot["M"], "pale", (111, 34), (130, 36), (152, 33), tint="#d8d5c8"), over("T1", 128.5), over("T3", 119.5), over("WS", 121.5), over("WN", 121.5), *(over(f"P{n}", 118) for n in range(1, 7))],
+    }
+
+
 GROUNDS = {
+    "delhi-racing": delhi_racing,
     "hyderabad-cricket": hyderabad_cricket, "chennai-cricket": chennai_cricket, "mumbai-cricket": mumbai_cricket, "delhi-cricket": delhi_cricket, "kolkata-cricket": kolkata_cricket, "kochi-cricket": lambda: kochi("cricket"),
     "bengaluru-football": bengaluru_football, "hyderabad-football": hyderabad_football, "chennai-football": chennai_football, "mumbai-football": mumbai_football, "delhi-football": delhi_football,
     "kolkata-football": kolkata_football, "kochi-football": lambda: kochi("football"),

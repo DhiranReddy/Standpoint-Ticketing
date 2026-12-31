@@ -1,5 +1,20 @@
+import { STADIUMS } from "@/venues/stadiums";
+
+/** The race track from above, north at the top. */
+export function Loop({ className }: { className?: string }) {
+  const { line, width } = STADIUMS["delhi-racing"].circuit!;
+  const d = `M${line.map((p) => p.map(Math.round).join(" ")).join("L")}Z`;
+  return (
+    <svg viewBox="-460 -860 1010 1760" aria-hidden className={className}>
+      <path d={d} fill="none" stroke="currentColor" strokeWidth={width * 4} strokeLinejoin="round" />
+      <path d="M8 -168 L60 -187" stroke="#c0362f" strokeWidth={26} />
+    </svg>
+  );
+}
+
 /** The ground from above: what the seats will be arranged around. */
-export default function Ground({ kind }: { kind: "cricket" | "football" }) {
+export default function Ground({ kind }: { kind: "cricket" | "football" | "racing" }) {
+  if (kind === "racing") return <Loop className="w-full" />;
   const line = { fill: "none", stroke: "#e9efe2", strokeWidth: 1 };
   return (
     <svg viewBox="0 0 120 120" aria-hidden className="w-full">

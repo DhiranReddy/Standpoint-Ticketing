@@ -7,7 +7,8 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { buildStadium, shadeFor, viewOf, type Stadium, type StadiumSeat } from "@/lib/stadium";
 import { buildSeats, viewFrom, type Hall, type Seat, type View } from "@/lib/venue";
 import type { SeatStatus } from "@/lib/api";
-import { openCheckout } from "@/lib/checkout";
+import { openCheckout, type Receipt } from "@/lib/checkout";
+import { presold } from "@/lib/presold";
 import { PAPER } from "@/venues/cinema";
 import { SEAT_COLOURS, SEAT_PAPER } from "@/venues/stadiums";
 import SeatMap from "./seat-map";
@@ -38,6 +39,7 @@ export type Show = {
   lang: string;
   back: string;
   city: string;
+  presold: boolean;
 };
 
 /** The same limit as MAX_SEATS in api/booking.py, which is the one that counts. */
@@ -81,19 +83,24 @@ function useHouse(house: House) {
     const { stadium } = house;
     const start = new Date(house.start);
     return {
-      name: stadium.name, seats: buildStadium(stadium) as Seat[], word: "ground",
+      name: stadium.name, seats: buildStadium(stadium) as Seat[], word: stadium.circuit ? "circuit" : "ground",
       paper: (s: Seat) => SEAT_PAPER[(s as StadiumSeat).colour],
       score: (s: Seat) => viewOf(s as StadiumSeat, stadium).score,
       title: (s: Seat) => `${s.row}${s.number}`,
       where: (s: Seat) => `${s.section}, block ${(s as StadiumSeat).block}`,
       verdict: (s: Seat) => {
         const v = viewOf(s as StadiumSeat, stadium);
+        if (stadium.circuit) {
+          const much = v.track > 900 ? "A long stretch of the track in front of you" : v.track > 600 ? "A good stretch of the track in front of you" : "The cars go by quickly here";
+          return `${much}${v.column ? ", with a column partly in the way" : ""}. ${shadeFor(s as StadiumSeat, stadium, start)}`;
+        }
         const [end, across, between] = stadium.sport === "football" ? ["Behind the goal", "Near the halfway line", "Towards a corner flag"] : ["Behind the bowler's arm", "Square of the wicket", "At an angle to the pitch"];
         const side = v.side < 25 ? end : v.side > 65 ? across : between;
         return `${side}${v.column ? ", with a column partly in the way" : ""}. ${shadeFor(s as StadiumSeat, stadium, start)}`;
       },
       more: (s: Seat) => {
         const v = viewOf(s as StadiumSeat, stadium);
+        if (stadium.circuit) return `${Math.round(v.distance)} metres from the nearest bit of track, ${Math.round(v.height)} metres up. Up to ${Math.round(v.track / 50) * 50} metres of it within view.`;
         return `${Math.round(v.distance)} metres from the middle of the pitch, ${Math.round(v.height)} metres up.`;
       },
     };
@@ -134,7 +141,9 @@ export default function SeatPicker({ house, show, status: opening, asked }: Prop
   const [status, setStatus] = useState(opening);
   const order = status.order;
   const gone = status.taken.join();
-  const sold = useMemo(() => new Set(gone.split(",")), [gone]);
+  // Some seats were gone before anyone here came. The API refuses the same ones.
+  const early = useMemo(() => (show.presold ? presold(show.id, seats) : []), [show.presold, show.id, seats]);
+  const sold = useMemo(() => new Set([...early, ...gone.split(",")]), [early, gone]);
   const can3D = useSyncExternalStore(never, hasWebGL, () => true);
   const start = useMemo(() => (house.stadium ? new Date(house.start) : null), [house]);
   const [wantMap, setWantMap] = useState(false);
@@ -152,7 +161,7 @@ export default function SeatPicker({ house, show, status: opening, asked }: Prop
   const beaten = order ? [] : choice.filter((id) => sold.has(id));
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
-  const [paid, setPaid] = useState(false);
+  const [paid, setPaid] = useState<Receipt | null>(null);
   const showMap = wantMap || !can3D;
 
   // Your number in the line, when there is one. Null means you may hold seats.
@@ -213,6 +222,9 @@ export default function SeatPicker({ house, show, status: opening, asked }: Prop
   const holding = useRef(opening.order?.id);
   const refresh = useCallback(async () => {
     try {
+      // Razorpay's webhook does this too, but can't reach a computer at home. Asked again until the money is in.
+      if (paid && holding.current)
+        await fetch(`/api/orders/${holding.current}/confirm`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(paid) });
       const r = await fetch(`/api/shows/${show.id}/seats`);
       if (!r.ok) return;
       const now: SeatStatus = await r.json();
@@ -225,14 +237,14 @@ export default function SeatPicker({ house, show, status: opening, asked }: Prop
         const { state } = await o.json();
         if (state === "paid" || state === "refund_due" || state === "refunded") return router.push("/tickets");
         setNotice(paid ? "Razorpay hasn't confirmed your payment yet. Your tickets, or a refund, will show up under Tickets." : "Your five minutes ran out, so the seats are free again.");
-        setPaid(false);
+        setPaid(null);
       }
       holding.current = now.order?.id;
       setStatus(now);
     } catch {} // Offline: the next round will catch up.
   }, [show.id, router, paid]);
   useEffect(() => {
-    const timer = setInterval(() => document.hidden || refresh(), paid ? 1000 : waiting ? POLL * 20 : POLL);
+    const timer = setInterval(() => document.hidden || refresh(), paid ? 1500 : waiting ? POLL * 20 : POLL);
     document.addEventListener("visibilitychange", refresh);
     return () => {
       clearInterval(timer);
@@ -268,7 +280,7 @@ export default function SeatPicker({ house, show, status: opening, asked }: Prop
   const payNow = () => act(async () => {
     const r = await fetch(`/api/orders/${order!.id}/pay`, { method: "POST" });
     if (!r.ok) return setNotice(await problem(r));
-    await openCheckout(await r.json(), `${picked.join(", ")} for ${show.film}`, () => setPaid(true));
+    await openCheckout(await r.json(), `${picked.join(", ")} for ${show.film}`, setPaid);
   });
 
   // On wide screens the ticket lies over the hall; the camera needs to know how much it hides.
@@ -299,13 +311,14 @@ export default function SeatPicker({ house, show, status: opening, asked }: Prop
   const toggle = (id: string) =>
     setChoice(picked.includes(id) ? picked.filter((x) => x !== id) : picked.length < MAX_SEATS ? [...picked, id] : picked);
 
+  const sight = !stadium ? "screen" : stadium.circuit ? "track" : "field";
   const paper = `transition-colors duration-500 ${seated ? about.paper(seated) : "bg-blank"}`;
   const demo = stadium ? (
     <p className="mt-2 text-xs">
-      The stands and roofs follow a real ground. Rows, seat numbers and shade times are approximate. Test payments, no real money. Map data ©{" "}
+      A demo with test payments: the {stadium.circuit ? "race" : "fixture"}, times and prices are made up, and tickets won&apos;t get you in. Stands and roofs follow the real {about.word}. Rows, seat numbers and shade times are approximate. Map data ©{" "}
       <a href="https://www.openstreetmap.org/copyright" className="underline">OpenStreetMap</a> contributors.
     </p>
-  ) : <p className="mt-2 text-xs">A fictional cinema with test payments. No real money is taken.</p>;
+  ) : <p className="mt-2 text-xs">A demo with test payments: showtimes and prices are made up, and tickets won&apos;t get you in. The hall is one we drew, not this cinema&apos;s own.</p>;
 
   const tab = (on: boolean) => `min-h-11 border-b-2 text-base ${on ? "border-ivory text-white" : "border-transparent text-neutral-300 hover:text-white"}`;
 
@@ -317,7 +330,7 @@ export default function SeatPicker({ house, show, status: opening, asked }: Prop
             {stadium ? (
               <>
                 <StadiumMap stadium={stadium} seats={seats as StadiumSeat[]} sold={sold} picked={picked} seated={seated as StadiumSeat | null} near={near as StadiumSeat | null} onSeat={setSeated} onNear={(s) => (s ? openStand(s, false) : setNear(null))} />
-                {(near || seated) && <button type="button" onClick={() => { setSeated(null); setNear(null); }} className={`${BACK} bg-ivory! text-ink!`}>Back to the plan</button>}
+                {(near || seated) && <button type="button" onClick={() => { setSeated(null); setNear(null); }} className={`${BACK} z-20 bg-ivory! text-ink!`}>Back to the plan</button>}
               </>
             ) : <SeatMap hall={hall!} seats={seats} sold={sold} picked={picked} seated={seated} onSeat={setSeated} />}
           </div>
@@ -352,7 +365,7 @@ export default function SeatPicker({ house, show, status: opening, asked }: Prop
           </div>
           {can3D && (
             <div role="group" aria-label={`How to show the ${about.word}`} className="pointer-events-auto -mt-2 flex shrink-0 gap-4">
-              <button type="button" aria-pressed={!showMap} className={tab(!showMap)} onClick={() => setWantMap(false)}>{stadium ? "Ground" : "Hall"}</button>
+              <button type="button" aria-pressed={!showMap} className={tab(!showMap)} onClick={() => setWantMap(false)}>{stadium?.circuit ? "Circuit" : stadium ? "Ground" : "Hall"}</button>
               <button type="button" aria-pressed={showMap} className={tab(showMap)} onClick={() => setWantMap(true)}>Seat map</button>
             </div>
           )}
@@ -419,8 +432,8 @@ export default function SeatPicker({ house, show, status: opening, asked }: Prop
                 {near && whole
                   ? `${rupees.format(near.price)} a seat. Tap a block to see its rows. Drag to look along the stand.`
                   : near
-                  ? `${stadium ? `${about.where(near)}, ${rupees.format(near.price)}. ` : ""}${stadium ? "Drag to look around." : "Drag to move along the rows."} Tap a seat to see the ${stadium ? "field" : "screen"} from it.`
-                  : `Tap any ${stadium ? "stand, then a seat, to see the field" : "seat to see the screen"} from it. Take up to ${MAX_SEATS}.`}
+                  ? `${stadium ? `${about.where(near)}, ${rupees.format(near.price)}. ` : ""}${stadium ? "Drag to look around." : "Drag to move along the rows."} Tap a seat to see the ${sight} from it.`
+                  : `Tap any ${stadium ? "stand, then a seat," : "seat"} to see the ${sight} from it. Take up to ${MAX_SEATS}.`}
               </p>
               <ul className="mt-3 flex gap-5 text-sm">
                 {[["Free", stadium ? "" : "bg-velvet"], [stadium ? "Taken" : "Taken, folded up", "bg-neutral-700"], ["Yours", "bg-ivory outline-1 outline-ink/40"]].map(([k, c]) => (

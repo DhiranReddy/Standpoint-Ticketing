@@ -4,11 +4,12 @@ import logging
 import os
 import re
 from contextlib import asynccontextmanager
-from datetime import date, datetime, timedelta
+from datetime import date, datetime
 from pathlib import Path
 from threading import Lock, Thread
 from time import monotonic
 from typing import Annotated, Literal
+from urllib.parse import urlencode
 from uuid import UUID
 
 import psycopg
@@ -16,9 +17,10 @@ import segno
 from fastapi import Cookie, Depends, FastAPI, HTTPException, Request, Response
 from fastapi.concurrency import contextmanager_in_threadpool
 from fastapi.encoders import jsonable_encoder
+from fastapi.responses import RedirectResponse
 from psycopg.rows import dict_row
 from psycopg_pool import ConnectionPool
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field
 
 import auth
 import booking
@@ -29,9 +31,8 @@ import pay
 
 DATABASE_URL = os.environ.get("DATABASE_URL", "postgresql://standpoint:standpoint@localhost:5433/standpoint")
 SECURE = os.environ.get("COOKIE_SECURE", "0") == "1"
-SITE_URL = os.environ.get("SITE_URL", "http://localhost:3000")
-COOKIE = "standpoint_session"
-TRIES, TRIES_ANYWHERE, WINDOW = 8, 50, timedelta(minutes=15)
+SITE_URL = os.environ.get("SITE_URL", "http://localhost:3000").rstrip("/")
+COOKIE, GOING = "standpoint_session", "standpoint_going"
 
 if SECURE and "TICKET_SECRET" not in os.environ:
     raise RuntimeError("Set TICKET_SECRET to a long random value, or anyone could print tickets")
@@ -107,69 +108,68 @@ Token = Annotated[str | None, Cookie(alias=COOKIE)]
 
 # ---- Accounts --------------------------------------------------------------
 
-class SignIn(BaseModel):
-    email: str = Field(max_length=254)
-    password: str = Field(max_length=200)
-
-    @field_validator("email")
-    @classmethod
-    def tidy(cls, v: str) -> str:
-        v = v.strip().lower()
-        if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s.]+", v):
-            raise ValueError("bad email")
-        return v
-
-
-class SignUp(SignIn):
-    name: str = Field(max_length=80)
-    password: str = Field(min_length=8, max_length=200)
-
-    @field_validator("name")
-    @classmethod
-    def named(cls, v: str) -> str:
-        if not v.strip():
-            raise ValueError("empty name")
-        return v.strip()
+class Pass(BaseModel):
+    access_token: str = Field(max_length=4000)
 
 
 def give_cookie(response: Response, token: str):
     response.set_cookie(COOKIE, token, max_age=int(auth.SESSION.total_seconds()), httponly=True, samesite="lax", secure=SECURE, path="/")
 
 
-@app.post("/api/sign-up", status_code=201)
-def sign_up(body: SignUp, response: Response, db: Db):
-    user = db.execute(
-        "INSERT INTO users (name, email, password) VALUES (%s, %s, %s) ON CONFLICT (email) DO NOTHING RETURNING id, name, email",
-        (body.name, body.email, auth.hash_password(body.password))).fetchone()
-    if not user:
-        raise HTTPException(409, "That email already has an account. Sign in instead.")
-    give_cookie(response, auth.open_session(db, user["id"]))
+@app.get("/api/auth")
+def where_to_sign_in():
+    """The sign-in page talks to the auth service itself, so passwords never pass through here."""
+    return {"url": auth.URL, "project": auth.PROJECT}
+
+
+def welcome(token: str, response: Response) -> dict:
+    """Swaps the auth service's word for our own cookie."""
+    person = auth.who(token)
+    with pool.connection() as db:
+        user = auth.account(db, person)
+        give_cookie(response, auth.open_session(db, user["id"]))
     return {"name": user["name"], "email": user["email"]}
 
 
-@app.post("/api/sign-in")
-def sign_in(body: SignIn, request: Request, response: Response):
-    # Behind a host the direct caller is always the host, so use the address it passes on. That can be faked, hence the second limit.
-    peer = request.client.host if request.client else ""
-    key = f"{body.email}|{request.headers.get('x-forwarded-for', peer).split(',')[0].strip()[:64]}"
-    with pool.connection() as db:
-        db.execute("DELETE FROM failed_logins WHERE at < now() - %s", (WINDOW,))
-        failed = db.execute("SELECT count(*) FILTER (WHERE key = %s) AS here, count(*) AS anywhere FROM failed_logins WHERE starts_with(key, %s)", (key, body.email + "|")).fetchone()
-    if failed["here"] >= TRIES or failed["anywhere"] >= TRIES_ANYWHERE:
-        raise HTTPException(429, "Too many wrong passwords. Try again in 15 minutes.")
-    with pool.connection() as db:
-        user = db.execute("SELECT id, name, email, password FROM users WHERE email = %s", (body.email,)).fetchone()
-    ok = auth.check_password(body.password, user and user["password"])
-    with pool.connection() as db:
-        if not ok:
-            db.execute("INSERT INTO failed_logins (key) VALUES (%s)", (key,))
-        else:
-            db.execute("DELETE FROM failed_logins WHERE key = %s", (key,))
-            give_cookie(response, auth.open_session(db, user["id"]))
-    if not ok:
-        # Raised after the block above, so the failed try is saved.
-        raise HTTPException(401, "That email and password don't match.")
-    return {"name": user["name"], "email": user["email"]}
+@app.post("/api/session", status_code=201)
+def sign_in(body: Pass, response: Response):
+    try:
+        return welcome(body.access_token, response)
+    except auth.Refused:
+        raise HTTPException(401, "That sign-in didn't work. Try again.")
+    except auth.Unreachable:
+        raise HTTPException(502, "The sign-in service isn't answering. Try again in a minute.")
+
+
+def on_site(path: str) -> str:
+    """Only paths on this site, so a crafted link can't send people elsewhere. The same rule as safePath in web/lib/when.ts."""
+    return path if re.fullmatch(r"/(?![/\\])[^\s\\]*", path) else "/cities"
+
+
+@app.get("/api/auth/callback")
+def came_back(code: str = "", error: str = "", going: Annotated[str | None, Cookie(alias=GOING)] = None):
+    """Where Google and GitHub sign-ins end up, by way of the auth service."""
+    problem = "email" if error == "email_not_verified" else "cancelled" if error == "access_denied" else "failed"
+    next = on_site(going or "")
+    back = RedirectResponse(SITE_URL + next, 303)
+    try:
+        # Without our cookie, nobody here asked for this: it may be a link that signs you in as somebody else.
+        if going and code:
+            welcome(auth.ask("token/exchange", body={"code": code, "project_id": auth.PROJECT})["access_token"], back)
+            problem = ""
+    except (auth.Refused, auth.Unreachable):
+        pass
+    if problem:
+        back = RedirectResponse(f"{SITE_URL}/?{urlencode({'next': next, 'problem': problem})}", 303)
+    back.delete_cookie(GOING, path="/api/auth")
+    return back
+
+
+@app.get("/api/auth/{provider}")
+def go_and_sign_in(provider: Literal["google", "github"], next: str = "/cities"):
+    to = RedirectResponse(f"{auth.URL}/oauth/{provider}?{urlencode({'project_id': auth.PROJECT, 'redirect_uri': SITE_URL + '/api/auth/callback'})}", 303)
+    to.set_cookie(GOING, on_site(next), max_age=600, httponly=True, samesite="lax", secure=SECURE, path="/api/auth")
+    return to
 
 
 @app.post("/api/sign-out", status_code=204)
@@ -213,7 +213,7 @@ def cities(db: Db):
 
 
 @app.get("/api/cities/{city}")
-def listings(city: str, db: Db, kind: Literal["movie", "cricket", "football"] = "movie", day: date | None = None):
+def listings(city: str, db: Db, kind: Literal["movie", "cricket", "football", "racing"] = "movie", day: date | None = None):
     """What's on in a city. Films are listed for one day; matches are listed as they come."""
     fill_week(db)
     place = db.execute("SELECT slug, name, local_name, lang FROM cities WHERE slug = %s", (city,)).fetchone()
@@ -246,7 +246,7 @@ def listings(city: str, db: Db, kind: Literal["movie", "cricket", "football"] = 
     out = [e | {"venues": list(e["venues"].values())} for e in events.values()]
     if kind != "movie":
         out.sort(key=lambda e: e["venues"][0]["shows"][0]["starts_at"])
-    order = ["movie", "cricket", "football"]
+    order = ["movie", "cricket", "football", "racing"]
     return {"city": place, "kinds": sorted(kinds, key=order.index), "days": days, "day": day, "events": out}
 
 
@@ -259,7 +259,8 @@ def show(show_id: int, db: Db):
         (show_id,)).fetchone()
     if not row:
         raise HTTPException(404, "That show doesn't exist.")
-    return row
+    # The page works out for itself which seats those are.
+    return row | {"presold": booking.PRESOLD}
 
 
 # ---- Booking ---------------------------------------------------------------
@@ -402,28 +403,57 @@ def start_payment(order_id: UUID, user: Member):
     return {"key": pay.KEY_ID, "order_id": rz, "amount": o["amount"] * 100, "checkout": pay.CHECKOUT, "expires_in": as_order(o)["expires_in"], "name": user["name"], "email": user["email"]}
 
 
+def take(payment: dict):
+    """Turns a captured payment into tickets, or sends the money back. Safe to call again with the same one."""
+    with pool.connection() as db:
+        owed = booking.settle(db, payment)
+    if owed:
+        pay.refund(payment["id"])
+        with pool.connection() as db:
+            booking.refunded(db, payment["id"])
+
+
+class Receipt(BaseModel):
+    payment: str = Field(pattern=r"^pay_\w{1,40}$")
+    signature: str = Field(max_length=200)
+
+
+@app.post("/api/orders/{order_id}/confirm")
+def confirm_payment(order_id: UUID, receipt: Receipt, user: Member):
+    """The buyer's browser brings Razorpay's signed answer. The webhook does the same job, but can't reach a computer at home."""
+    with pool.connection() as db:
+        rz = own_order(db, user, order_id)["razorpay_order"]
+    if not rz or not pay.paid(rz, receipt.payment, receipt.signature):
+        raise HTTPException(400, "Razorpay didn't sign that.")
+    try:
+        # The signature proves who paid for what. Whether the money was taken, only Razorpay can say.
+        payment = pay.payment(receipt.payment)
+        if payment["order_id"] != rz:
+            raise HTTPException(400, "That payment is for something else.")
+        if payment["status"] == "captured":
+            take(payment)
+    except pay.Unreachable:
+        raise HTTPException(502, "Razorpay isn't answering.")
+    with pool.connection() as db:
+        return {"state": own_order(db, user, order_id)["state"]}
+
+
 async def raw_body(request: Request) -> bytes:
     return await request.body()
 
 
 @app.post("/api/razorpay/webhook")
 def razorpay_webhook(request: Request, body: Annotated[bytes, Depends(raw_body)]):
-    """The only place a seat becomes sold. An error here makes Razorpay send the same thing again."""
+    """Razorpay says a payment was taken, even if the buyer has closed the page. An error here makes it send the same thing again."""
     if not pay.signed(body, request.headers.get("x-razorpay-signature", "")):
         raise HTTPException(400, "Bad signature.")
     event = json.loads(body)
     if event.get("event") not in ("payment.captured", "order.paid"):
         return {"ok": True}
-    payment = event["payload"]["payment"]["entity"]
-    with pool.connection() as db:
-        owed = booking.settle(db, payment)
-    if owed:
-        try:
-            pay.refund(payment["id"])
-        except pay.Unreachable:
-            raise HTTPException(502, "The refund didn't go through yet.")
-        with pool.connection() as db:
-            booking.refunded(db, payment["id"])
+    try:
+        take(event["payload"]["payment"]["entity"])
+    except pay.Unreachable:
+        raise HTTPException(502, "The refund didn't go through yet.")
     return {"ok": True}
 
 

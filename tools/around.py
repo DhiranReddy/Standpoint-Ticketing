@@ -17,16 +17,18 @@ from pathlib import Path
 ROOT = Path(__file__).parents[1]
 CACHE = ROOT / "tools/.osm"
 REACH = 520
+# A circuit is over two kilometres long.
+WIDE = 1080
 ROADS = {"motorway": 16, "trunk": 16, "primary": 14, "secondary": 11, "tertiary": 9, "residential": 6, "unclassified": 6, "service": 4, "primary_link": 7, "trunk_link": 7}
 QUERY = """[out:json][timeout:120];(way{at}[building];way{at}[highway~"^({roads})$"];way{at}[railway=rail];way{at}[leisure~"park|pitch|garden"];
 way{at}[landuse];way{at}[natural];relation{at}[building];);out tags geom;"""
 
 
-def fetch(name: str, lat: float, lon: float) -> list[dict]:
+def fetch(name: str, lat: float, lon: float, reach: int) -> list[dict]:
     saved = CACHE / f"{name}.json"
     if not saved.exists():
         CACHE.mkdir(exist_ok=True)
-        q = QUERY.replace("{at}", f"(around:{REACH},{lat},{lon})").replace("{roads}", "|".join(ROADS))
+        q = QUERY.replace("{at}", f"(around:{reach},{lat},{lon})").replace("{roads}", "|".join(ROADS))
         ask = urllib.request.Request("https://overpass-api.de/api/interpreter", urllib.parse.urlencode({"data": q}).encode(), {"User-Agent": "stadium-model/1.0"})
         with urllib.request.urlopen(ask, timeout=150) as r:
             saved.write_bytes(r.read())
@@ -52,6 +54,19 @@ def off(x: float, z: float, a, b) -> float:
     return math.hypot(x - a[0] - t * dx, z - a[1] - t * dz)
 
 
+def clear(s: dict):
+    """Whether something may stand at a point: not where the stadium does, nor on a circuit, its stands or its garages."""
+    if not (track := s.get("circuit")):
+        near = s["wall"]["radius"] + s.get("stretch", {}).get("by", 0) + 4
+        return lambda x, z: math.hypot(x, z) >= near
+    line, pits = track["line"], track["pits"]
+    t, (px, pz) = math.radians(-pits["along"]), pits["at"]
+    dx, dz = math.sin(t) * pits["long"] / 2, math.cos(t) * pits["long"] / 2
+    keep = [(40, a, b) for a, b in zip(line, line[1:] + line[:1])] + [(70, r["a"], r["b"]) for r in track["runs"]]
+    keep.append((pits["deep"], (px - dx, pz - dz), (px + dx, pz + dz)))
+    return lambda x, z: all(off(x, z, a, b) > w for w, a, b in keep)
+
+
 def number(text) -> float | None:
     try:
         return float(str(text).split()[0].rstrip("m"))
@@ -63,10 +78,9 @@ def pack(name: str, s: dict) -> dict:
     lat, lon = s["place"]["lat"], s["place"]["lon"]
     ew, ns = 111320 * math.cos(math.radians(lat)), 110574
     chance = random.Random(name)
-    # Nothing may stand where the stadium does.
-    near = s["wall"]["radius"] + s.get("stretch", {}).get("by", 0) + 4
+    reach, free = WIDE if "circuit" in s else REACH, clear(s)
     houses, roads, greens, water = [], [], [], []
-    for e in fetch(name, lat, lon):
+    for e in fetch(name, lat, lon, reach):
         t = e.get("tags", {})
         lines = [e["geometry"]] if "geometry" in e else [m["geometry"] for m in e.get("members", []) if m.get("role") == "outer" and "geometry" in m]
         for line in lines:
@@ -74,7 +88,7 @@ def pack(name: str, s: dict) -> dict:
             if "building" in t:
                 p = p[:-1] if p[0] == p[-1] else p
                 size = area(p)
-                if len(p) < 3 or size < 25 or min(math.hypot(*q) for q in p) < near or inside(0, 0, p):
+                if len(p) < 3 or size < 25 or not all(free(*q) for q in p) or inside(0, 0, p):
                     continue
                 tall = number(t.get("height")) or (number(t.get("building:levels")) or 0) * 3.3 or chance.uniform(6, 11) + min(10, size / 220)
                 houses.append((round(tall, 1), p))
@@ -89,10 +103,11 @@ def pack(name: str, s: dict) -> dict:
     trees = []
     parks = [p for thick, p in greens if thick]
     bare = [p for thick, p in greens if not thick]
+    most = 1500 if "circuit" in s else 4000  # Buddh sits on open scrub.
     for _ in range(20000):
-        b, r = chance.random() * 2 * math.pi, REACH * math.sqrt(chance.random())
+        b, r = chance.random() * 2 * math.pi, reach * math.sqrt(chance.random())
         x, z = r * math.sin(b), r * math.cos(b)
-        if r < near or len(trees) >= 4000:
+        if len(trees) >= most or not free(x, z):
             continue
         lush = any(inside(x, z, p) for p in parks)
         if chance.random() > (0.8 if lush else 0.3) or any(inside(x, z, p) for p in bare + water):

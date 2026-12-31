@@ -1,22 +1,20 @@
 CREATE TABLE IF NOT EXISTS users (
   id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
   name text NOT NULL,
-  email text NOT NULL UNIQUE CHECK (email = lower(email)),
-  password text NOT NULL,
+  email text NOT NULL CHECK (email = lower(email)),
   created_at timestamptz NOT NULL DEFAULT now()
 );
+-- Who they are at the auth service, which keeps the passwords. Emails can change there, so they don't have to be unique here.
+ALTER TABLE users ADD COLUMN IF NOT EXISTS auth_id uuid UNIQUE;
+ALTER TABLE users DROP CONSTRAINT IF EXISTS users_email_key;
+-- Databases from before that still have a password column.
+DO $$ BEGIN ALTER TABLE users ALTER COLUMN password DROP NOT NULL; EXCEPTION WHEN undefined_column THEN END $$;
 -- Only a hash of the cookie is kept, so a leaked table can't sign anyone in.
 CREATE TABLE IF NOT EXISTS sessions (
   token_hash bytea PRIMARY KEY,
   user_id bigint NOT NULL REFERENCES users ON DELETE CASCADE,
   expires_at timestamptz NOT NULL
 );
-CREATE TABLE IF NOT EXISTS failed_logins (
-  key text NOT NULL,
-  at timestamptz NOT NULL DEFAULT now()
-);
-CREATE INDEX IF NOT EXISTS failed_logins_key ON failed_logins (key, at);
-
 CREATE TABLE IF NOT EXISTS cities (
   slug text PRIMARY KEY,
   name text NOT NULL,
@@ -30,13 +28,13 @@ CREATE TABLE IF NOT EXISTS venues (
   name text NOT NULL,
   local_name text,
   area text NOT NULL,
-  kind text NOT NULL CHECK (kind IN ('cinema', 'cricket', 'football')),
+  kind text NOT NULL CHECK (kind IN ('cinema', 'cricket', 'football', 'racing')),
   -- Which 3D model to load. NULL until that kind of venue is built.
   model text
 );
 CREATE TABLE IF NOT EXISTS events (
   slug text PRIMARY KEY,
-  kind text NOT NULL CHECK (kind IN ('movie', 'cricket', 'football')),
+  kind text NOT NULL CHECK (kind IN ('movie', 'cricket', 'football', 'racing')),
   title text NOT NULL,
   local_title text,
   language text,
@@ -45,6 +43,9 @@ CREATE TABLE IF NOT EXISTS events (
   genre text,
   about text NOT NULL
 );
+-- Databases from before there was racing.
+ALTER TABLE venues DROP CONSTRAINT venues_kind_check, ADD CONSTRAINT venues_kind_check CHECK (kind IN ('cinema', 'cricket', 'football', 'racing'));
+ALTER TABLE events DROP CONSTRAINT events_kind_check, ADD CONSTRAINT events_kind_check CHECK (kind IN ('movie', 'cricket', 'football', 'racing'));
 -- Only real films have these. The made-up ones use the pictures in web/public/films.
 ALTER TABLE events ADD COLUMN IF NOT EXISTS poster text, ADD COLUMN IF NOT EXISTS stills text[], ADD COLUMN IF NOT EXISTS trailer text,
   ADD COLUMN IF NOT EXISTS popularity real NOT NULL DEFAULT 0, ADD COLUMN IF NOT EXISTS seen_on date;

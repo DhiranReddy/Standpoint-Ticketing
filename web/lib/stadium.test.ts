@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import { STADIUMS } from "@/venues/stadiums";
-import { blocksIn, buildStadium, ceilingAt, columns, flat, frame, litAt, opening, outward, place, roofAt, shadeFor, sunAt, viewOf, wallsOf, within, type Stadium } from "./stadium";
+import { blocksIn, buildStadium, ceilingAt, columns, flat, frame, lap, litAt, nearest, opening, outward, place, roofAt, shadeFor, sunAt, viewOf, wallsOf, within, type Stadium } from "./stadium";
 
 const blr = STADIUMS["bengaluru-cricket"];
 const seats = buildStadium(blr);
@@ -198,9 +198,9 @@ test("in football the best seats face the halfway line, not the goals", () => {
   expect(viewOf(mid(from("H")), ball).score).toBeGreaterThan(viewOf(mid(from("P2")), ball).score);
 });
 
-test("each city has a cricket ground and a football ground", () => {
+test("each city has a cricket ground and a football ground, and Delhi has the race track", () => {
   const cities = ["bengaluru", "hyderabad", "chennai", "mumbai", "delhi", "kolkata", "kochi"];
-  expect(Object.keys(STADIUMS).sort()).toEqual(cities.flatMap((c) => [`${c}-cricket`, `${c}-football`]).sort());
+  expect(Object.keys(STADIUMS).sort()).toEqual([...cities.flatMap((c) => [`${c}-cricket`, `${c}-football`]), "delhi-racing"].sort());
 });
 
 test.each(Object.values(STADIUMS))("$id: tiers and roofs leave headroom, and no stand runs into its neighbour", (s) => {
@@ -237,5 +237,53 @@ test("a stand on the map's east side is in the east, on long grounds too", () =>
   for (const [id, code] of [["kolkata-football", "C1"], ["kochi-football", "C2"], ["chennai-football", "EL"], ["delhi-football", "E1L"], ["bengaluru-football", "EM"], ["mumbai-football", "L"]]) {
     const all = buildStadium(STADIUMS[id]).filter((x) => x.stand === code);
     expect(mid(all).x, `${id} ${code}`).toBeGreaterThan(35);
+  }
+});
+
+// ---- The race track ----
+
+const buddh = STADIUMS["delhi-racing"];
+
+test("the track is the length Formula 1 gives for it", () => {
+  // 5.125 km, and ours comes from a map.
+  expect(Math.abs(lap(buddh).length - 5125)).toBeLessThan(25);
+});
+
+test("every stand at the track is where it was measured, faces the track and touches no other", () => {
+  for (const [code, seats] of Map.groupBy(buildStadium(buddh), (x) => x.stand)) {
+    const stand = buddh.stands.find((t) => t.code === code)!;
+    for (const x of seats) {
+      const at = flat(buddh, x.x, x.z);
+      expect(within(at.bearing, stand.from - 0.01, stand.to + 0.01), x.id).toBe(true);
+    }
+    const [front, back] = [seats[0], seats.at(-1)!];
+    expect(nearest(buddh, front.x, front.z).away).toBeGreaterThan(15);
+    expect(nearest(buddh, front.x, front.z).away).toBeLessThan(75);
+    // Straight behind a front seat you are further from the track.
+    const out = front.bearing * (Math.PI / 180);
+    expect(nearest(buddh, front.x + 15 * Math.sin(out), front.z - 15 * Math.cos(out)).away, code).toBeGreaterThan(nearest(buddh, front.x, front.z).away);
+    expect(back.y).toBeGreaterThan(front.y);
+  }
+});
+
+test("a seat at the track says how near the cars pass and how much track it sees", () => {
+  const all = buildStadium(buddh);
+  const main = all.filter((x) => x.stand === "MU")[4000];
+  const v = viewOf(main, buddh);
+  expect(v.distance).toBeGreaterThan(40);
+  expect(v.distance).toBeLessThan(80);
+  expect(v.track).toBeGreaterThan(400);
+  const scores = all.filter((_, i) => i % 50 === 0).map((x) => viewOf(x, buddh).score);
+  expect(Math.min(...scores)).toBeGreaterThanOrEqual(0);
+  expect(Math.max(...scores)).toBeLessThanOrEqual(100);
+  expect(Math.max(...scores) - Math.min(...scores)).toBeGreaterThan(20);
+  expect(shadeFor(main, buddh, new Date("2027-01-10T15:00:00+05:30"))).toMatch(/shade all race|In the sun/);
+});
+
+test("the whole of each trackside stand fits in the picture", () => {
+  for (const stand of buddh.stands) {
+    const { eye, across } = frame(buddh, stand, 1.6);
+    expect(across, stand.code).toBeLessThan(75);
+    expect(eye.y).toBeGreaterThan(2);
   }
 });

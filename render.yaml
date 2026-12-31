@@ -27,6 +27,7 @@ services:
       # A tenth of a processor, so fewer people choose at once than on a real server.
       - { key: ROOM, value: "50" }
       - { key: SITE_URL, fromService: { name: standpoint-tickets, type: web, envVarKey: RENDER_EXTERNAL_URL } }
+      # Sign-in uses https://auth.dhiranreddy.cyou unless AUTH_URL says otherwise. The site's address must be registered there: see the README.
       # Type these in the dashboard. Without them you get made-up films, and Pay says payments aren't set up.
       - { key: TMDB_API_KEY, sync: false }
       - { key: RAZORPAY_KEY_ID, sync: false }

@@ -6,10 +6,24 @@ export type Bank = { r: number; y: number; pitch: number; rise: number; seats: [
 /** Angles are compass bearings from the middle of the field: 0 is north, 90 is east. */
 export type Stand = { code: string; name: string; from: number; to: number; price: number; /** Colours that take turns from block to block, where the seats are laid in panels. */ panels?: Colour[]; banks: Bank[] };
 export type Roof = { from: number; to: number; look: "pale" | "solar" | "concrete" | "fabric"; /** Colour of the sheets, if not the usual. */ tint?: string; /** Distance out and height, from the field edge back. */ line: [number, number][] };
+/**
+ * Straight stands scattered along a track. Each has a stretch of bearings to itself, `per` metres to a degree, so the rest of
+ * the bowl's sums work unchanged: distance out is 100 at a stand's front row and grows towards its back.
+ */
+export type Circuit = {
+  per: number;
+  /** The middle of the track, in the direction the cars go, and how wide it is. */
+  line: [number, number][];
+  width: number;
+  /** The garages: a box's middle, length, depth and the bearing it runs along. */
+  pits: { at: [number, number]; long: number; deep: number; along: number };
+  /** Front corners of each stand, right to left as you face the track. */
+  runs: { from: number; to: number; a: [number, number]; b: [number, number] }[];
+};
 export type Stadium = {
   id: string;
   name: string;
-  sport: "cricket" | "football";
+  sport: "cricket" | "football" | "racing";
   /** How many seats the config makes. Tests on both sides check it. */
   seats: number;
   place: { lat: number; lon: number };
@@ -18,6 +32,8 @@ export type Stadium = {
   blockWidth: number;
   /** Longer one way than the other: half the length of the straight sides, and the bearing they run along. Left out for a round ground. */
   stretch?: { along: number; by: number };
+  /** A race track instead of a bowl. */
+  circuit?: Circuit;
   field: { radius: number; rope: number; /** Which way the pitch points. */ turn: number; /** Football: length and width. */ pitch?: [number, number]; /** A running track: length of the straights, and radius of the bends to the inner lane. */ track?: [number, number] };
   /** Nothing in the stadium is further out than this. */
   wall: { radius: number };
@@ -38,7 +54,19 @@ export type StadiumSeat = Seat & { stand: string; block: number; /** The way out
 export const RAD = Math.PI / 180;
 const letters = (i: number) => (i < 26 ? "" : "A") + String.fromCharCode(65 + (i % 26));
 
-type Shape = Pick<Stadium, "stretch"> & { field?: { radius: number } };
+type Shape = Pick<Stadium, "stretch" | "circuit"> & { field?: { radius: number } };
+
+const FRONT = 100;
+/** A stand's front corner, the way along it, and the way out behind it. */
+function run(c: Circuit, bearing: number) {
+  const it = c.runs.find((q) => within(bearing, q.from - 0.5, q.to + 0.5)) ?? c.runs[0];
+  return { ...it, ...facing(it) };
+}
+function facing({ a, b }: Circuit["runs"][number]) {
+  const long = Math.hypot(b[0] - a[0], b[1] - a[1]);
+  const [ax, az] = [(b[0] - a[0]) / long, (b[1] - a[1]) / long];
+  return { long, ax, az };
+}
 
 /** A long ground is two half circles joined by straight sides. Each quarter of it is 90 of our degrees: `bend` of them go round the end, the rest along the side. */
 function shape(s: Shape) {
@@ -57,6 +85,11 @@ function quarter(bearing: number, along: number) {
 
 /** A spot in the bowl, as an angle and a distance out. On a long ground the angle runs evenly round the edge of the field. */
 export function place(s: Shape, bearing: number, r: number) {
+  if (s.circuit) {
+    const { a, from, ax, az } = run(s.circuit, bearing);
+    const [m, out] = [((((bearing - from + 180) % 360) + 360) % 360 - 180) * s.circuit.per, r - FRONT];
+    return { x: a[0] + ax * m + az * out, z: a[1] + az * m - ax * out };
+  }
   if (!s.stretch) return { x: r * Math.sin(bearing * RAD), z: -r * Math.cos(bearing * RAD) };
   const { along, by, bend, side } = shape(s);
   const { f, across, up } = quarter(bearing, along);
@@ -68,6 +101,21 @@ export function place(s: Shape, bearing: number, r: number) {
 
 /** The other way round: which angle and distance out a spot is at. */
 export function flat(s: Shape, x: number, z: number) {
+  if (s.circuit) {
+    // The stand it is in, or else the nearest one it is in front of. Anywhere else is open ground, infinitely far out.
+    let best = { bearing: 0, r: Infinity };
+    let gap = Infinity;
+    for (const it of s.circuit.runs) {
+      const { long, ax, az } = facing(it);
+      const [dx, dz] = [x - it.a[0], z - it.a[1]];
+      const [m, out] = [dx * ax + dz * az, dx * az - dz * ax];
+      const off = Math.max(0, -out);
+      if (m < -1 || m > long + 1 || out > 60 || off >= gap) continue;
+      gap = off;
+      best = { bearing: it.from + m / s.circuit.per, r: FRONT + out };
+    }
+    return best;
+  }
   if (!s.stretch) return { bearing: bearingOf(x, z), r: Math.hypot(x, z) };
   const { along, by, bend, side } = shape(s);
   const a = along * RAD;
@@ -79,6 +127,7 @@ export function flat(s: Shape, x: number, z: number) {
 
 /** Metres along a row at distance r, from the end of the ground round to an angle. The same sum as walk in api/catalogue.py. */
 export function walk(s: Shape, bearing: number, r: number) {
+  if (s.circuit) return s.circuit.per * bearing;
   if (!s.stretch) return RAD * r * bearing;
   const { along, by, bend, side } = shape(s);
   const arc = (Math.PI / 2) * r;
@@ -90,6 +139,7 @@ export function walk(s: Shape, bearing: number, r: number) {
 
 /** The angle that many metres along a row. */
 function walked(s: Shape, metres: number, r: number) {
+  if (s.circuit) return metres / s.circuit.per;
   if (!s.stretch) return metres / (RAD * r);
   const { along, by, bend, side } = shape(s);
   const arc = (Math.PI / 2) * r;
@@ -100,11 +150,55 @@ function walked(s: Shape, metres: number, r: number) {
 
 /** The compass bearing straight out from a row. */
 export function outward(s: Shape, bearing: number) {
+  if (s.circuit) {
+    const { ax, az } = run(s.circuit, bearing);
+    return bearingOf(az, -ax);
+  }
   if (!s.stretch) return bearing;
   const { along, bend } = shape(s);
   const { f, across, up } = quarter(bearing, along);
   const turn = Math.min(1, f / bend) * 90;
   return along + across * (up > 0 ? turn : 180 - turn);
+}
+
+/** How far the ground goes from its middle, for cameras and shadows. */
+export const reach = (s: Stadium) => (s.circuit ? 950 : s.wall.radius + (s.stretch?.by ?? 0));
+
+/** Stand names for a sign or a plan. Along a track, one for each cluster: six numbered neighbours or two tiers share a name. */
+export function signs(s: Stadium) {
+  const short = (t: Stand) => t.name.replace(s.circuit ? / Stand.*| (Lower|Upper)$/ : " Stand", "");
+  if (!s.circuit) return s.stands.map((t) => ({ word: short(t), stands: [t] }));
+  return [...Map.groupBy(s.stands, short)].map(([word, stands]) => ({ word, stands }));
+}
+
+type Lap = { length: number; /** Metres from the start to each point of the line, and back to the start. */ at: number[] };
+const laps = new WeakMap<Circuit, Lap>();
+export function lap(s: Stadium): Lap {
+  const c = s.circuit!;
+  let had = laps.get(c);
+  if (!had) {
+    const at = [0];
+    c.line.forEach(([x, z], i) => {
+      const [nx, nz] = c.line[(i + 1) % c.line.length];
+      at.push(at[i] + Math.hypot(nx - x, nz - z));
+    });
+    laps.set(c, (had = { length: at[at.length - 1], at }));
+  }
+  return had;
+}
+
+/** The nearest spot on the racing line. */
+export function nearest(s: Stadium, x: number, z: number) {
+  const { line } = s.circuit!;
+  let best = { x: 0, z: 0, away: Infinity };
+  line.forEach(([ax, az], i) => {
+    const [bx, bz] = line[(i + 1) % line.length];
+    const [dx, dz] = [bx - ax, bz - az];
+    const t = Math.min(1, Math.max(0, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1)));
+    const away = Math.hypot(x - ax - dx * t, z - az - dz * t);
+    if (away < best.away) best = { x: ax + dx * t, z: az + dz * t, away };
+  });
+  return best;
 }
 
 export const bearingOf = (x: number, z: number) => (Math.atan2(x, -z) / RAD + 360) % 360;
@@ -239,7 +333,8 @@ function clear(s: Stadium, seat: { x: number; y: number; z: number }, from: numb
   // Walk until past the far wall, looking for anything in between.
   for (let d = step; ; d += step) {
     const { bearing, r } = flat(s, seat.x + tx * d, seat.z + tz * d);
-    if (r > s.wall.radius) return true;
+    // At a track the next stand is too far off to matter.
+    if (r > s.wall.radius || (s.circuit && r < 60)) return true;
     if (over(bearing, r, eye + (d - step) * climb, eye + d * climb)) return false;
     if (eye + d * climb > (s.top ?? 30)) return true;
   }
@@ -294,7 +389,8 @@ export function frame(s: Stadium, stand: Stand, wide: number, block?: number): {
   let best = { eye: { x: 0, y: 30, z: 0 }, aim: { ...front, y: ends[0].y }, across: 180 };
   for (let back = 12; back < 400; back *= 1.12) {
     const [x, z] = [front.x - ox * back, front.z - oz * back];
-    if (flat(s, x, z).r > s.field.radius - 1.5) {
+    const { r } = flat(s, x, z);
+    if (r > s.field.radius - 1.5 && r < Infinity) {
       if (back > 60) break;
       continue;
     }
@@ -336,8 +432,8 @@ export function frame(s: Stadium, stand: Stand, wide: number, block?: number): {
   return best;
 }
 
-/** A Twenty20 takes about three hours and twenty minutes; football takes two. */
-const LASTS = { cricket: 200, football: 115 };
+/** A Twenty20 takes about three hours and twenty minutes; football and a race take two. */
+const LASTS = { cricket: 200, football: 115, racing: 115 };
 const clock = new Intl.DateTimeFormat("en-IN", { hour: "numeric", minute: "2-digit", hour12: true, timeZone: "Asia/Kolkata" });
 
 export function shadeFor(seat: StadiumSeat, s: Stadium, start: Date): string {
@@ -349,28 +445,54 @@ export function shadeFor(seat: StadiumSeat, s: Stadium, start: Date): string {
     run = litAt(seat, s, at(m)) ? [run[1] === m ? run[0] : m, m + 5] : run;
     if (run[1] - run[0] > best[1] - best[0]) best = run;
   }
-  if (!best[1]) return "In the shade all match.";
+  if (!best[1]) return `In the shade all ${s.sport === "racing" ? "race" : "match"}.`;
   const until = clock.format(at(best[1]));
   return best[0] === 0 ? `In the sun until ${until}.` : `In the sun from ${clock.format(at(best[0]))} to ${until}.`;
 }
 
-export type StadiumView = { score: number; distance: number; /** Metres above the field. */ height: number; /** 0 is behind the bowler, 90 is square. */ side: number; column: boolean };
+export type StadiumView = { score: number; distance: number; /** Metres above the field. */ height: number; /** 0 is behind the bowler, 90 is square. */ side: number; column: boolean; /** At a race track: metres of it you can see well. */ track: number };
 
 /** Our own rule of thumb: near, high enough to see gaps in the field, and behind the bowler's arm is best. */
 export function viewOf(seat: StadiumSeat, s: Stadium): StadiumView {
-  const distance = Math.hypot(seat.x, seat.z);
+  // What people come to see: the pitch in the middle, or the nearest bit of track.
+  const aim = s.circuit ? nearest(s, seat.x, seat.z) : { x: 0, z: 0 };
+  const [px, pz] = [seat.x - aim.x, seat.z - aim.z];
+  const distance = Math.hypot(px, pz);
   const height = seat.y + EYE_HEIGHT;
   const off = Math.abs((((bearingOf(seat.x, seat.z) - s.field.turn) % 180) + 180) % 180);
   const side = Math.min(off, 180 - off);
   // The pitch is 20 metres long, so it needs a wider gap between columns when seen from the side.
   const column = columns(s).some((c) => {
-    const along = (seat.x * (seat.x - c.x) + seat.z * (seat.z - c.z)) / distance;
+    const along = (px * (seat.x - c.x) + pz * (seat.z - c.z)) / distance;
     if (along < 0.5 || along > 25) return false;
-    const across = Math.abs(seat.x * (seat.z - c.z) - seat.z * (seat.x - c.x)) / distance;
+    const across = Math.abs(px * (seat.z - c.z) - pz * (seat.x - c.x)) / distance;
     const line = height * (1 - along / distance);
     return across < 0.3 + 10 * (along / distance) * Math.sin(side * RAD) && line < c.to;
   });
+  if (s.circuit) {
+    const track = inSight(s.circuit, seat);
+    const score = 25 + 45 * Math.min(1, track / 1000) + 15 * Math.min(1, height / 12) + 15 * Math.max(0, 1 - Math.max(0, distance - 25) / 70) - (column ? 10 : 0);
+    return { score: Math.round(score), distance, height, side, column, track };
+  }
   const angle = s.sport === "cricket" ? side : 90 - side;
   const score = 100 - (distance - s.field.radius) * 0.35 - angle * 0.14 - Math.max(0, 6 - height) * 2.2 - (column ? 15 : 0);
-  return { score: Math.round(Math.min(100, Math.max(0, score))), distance, height, side, column };
+  return { score: Math.round(Math.min(100, Math.max(0, score))), distance, height, side, column, track: 0 };
+}
+
+/** Metres of track within 450 metres and in front of a seat. Trees, garages and other stands aren't counted, so it is the most you'd see. */
+function inSight(c: Circuit, seat: StadiumSeat) {
+  const [ox, oz] = [Math.sin(seat.bearing * RAD), -Math.cos(seat.bearing * RAD)];
+  let seen = 0;
+  c.line.forEach(([x, z], i) => {
+    const [nx, nz] = c.line[(i + 1) % c.line.length];
+    const long = Math.hypot(nx - x, nz - z);
+    const steps = Math.ceil(long / 20);
+    for (let k = 0; k < steps; k++) {
+      const [dx, dz] = [x + ((nx - x) * (k + 0.5)) / steps - seat.x, z + ((nz - z) * (k + 0.5)) / steps - seat.z];
+      const far = Math.hypot(dx, dz);
+      // Heads turn, but not to look behind the stand.
+      if (far < 450 && -(dx * ox + dz * oz) > far * 0.17) seen += long / steps;
+    }
+  });
+  return seen;
 }

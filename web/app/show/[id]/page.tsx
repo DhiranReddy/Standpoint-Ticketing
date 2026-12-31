@@ -49,6 +49,7 @@ export default async function ShowPage({ params, searchParams }: PageProps<"/sho
         lang: s.lang,
         back,
         city: s.city_name,
+        presold: s.presold,
       }}
     />
   );

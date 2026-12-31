@@ -20,6 +20,8 @@ services:
     environment:
       DATABASE_URL: postgresql://standpoint:standpoint@db:5432/standpoint
       TMDB_API_KEY: ${TMDB_API_KEY:-}
+      AUTH_URL: ${AUTH_URL:-https://auth.dhiranreddy.cyou}
+      AUTH_PROJECT: ${AUTH_PROJECT:-standpoint}
       # Put these in a .env file beside this one. Without them you get made-up films and can't pay.
       RAZORPAY_KEY_ID: ${RAZORPAY_KEY_ID:-}
       RAZORPAY_KEY_SECRET: ${RAZORPAY_KEY_SECRET:-}
