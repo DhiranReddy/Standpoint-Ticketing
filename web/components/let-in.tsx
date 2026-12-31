@@ -3,11 +3,12 @@
 import { useState } from "react";
 import { clock, longDay } from "@/lib/when";
 
-export default function LetIn({ code, usedAt }: { code: string; usedAt: string | null }) {
-  const [result, setResult] = useState<"in" | "used" | "failed" | null>(null);
+export default function LetIn({ code, usedAt, cancelled }: { code: string; usedAt: string | null; cancelled: boolean }) {
+  const [result, setResult] = useState<"in" | "used" | "cancelled" | "failed" | null>(null);
   const [busy, setBusy] = useState(false);
 
   if (result === "in") return <p role="status" className="mt-6 bg-[#1c5c33] px-4 py-4 text-2xl font-bold text-white">Let them in</p>;
+  if (cancelled || result === "cancelled") return <p role="alert" className="mt-6 bg-[#8a0f1b] px-4 py-4 text-2xl leading-tight font-bold text-white">Cancelled. Don&apos;t let them in</p>;
   if (usedAt || result === "used") {
     return <p role="alert" className="mt-6 bg-[#8a0f1b] px-4 py-4 text-2xl leading-tight font-bold text-white">Already used{usedAt ? ` ${longDay(usedAt)}, ${clock(usedAt)}` : ""}</p>;
   }
@@ -20,7 +21,7 @@ export default function LetIn({ code, usedAt }: { code: string; usedAt: string |
         onClick={async () => {
           setBusy(true);
           const r = await fetch(`/api/door/${code}`, { method: "POST" }).catch(() => null);
-          setResult(r?.ok ? "in" : r?.status === 409 ? "used" : "failed");
+          setResult(r?.ok ? "in" : r?.status === 409 ? ((await r.json()).detail.includes("cancelled") ? "cancelled" : "used") : "failed");
           setBusy(false);
         }}
       >

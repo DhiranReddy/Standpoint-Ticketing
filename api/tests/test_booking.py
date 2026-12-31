@@ -306,6 +306,143 @@ def test_payments_for_something_else_are_ignored(api):
     assert webhook(api, "order_elsewhere", 100).status_code == 200
 
 
+# ---- Cancelling ------------------------------------------------------------
+
+def starts_in(show, minutes):
+    with main.pool.connection() as db:
+        db.execute("UPDATE shows SET starts_at = now() + %s * interval '1 minute' WHERE id = %s", (minutes, show))
+
+
+@pytest.fixture
+def later(api, show):
+    """A show far enough off to cancel, put back afterwards."""
+    with main.pool.connection() as db:
+        at = db.execute("SELECT starts_at FROM shows WHERE id = %s", (show,)).fetchone()["starts_at"]
+    starts_in(show, 121)
+    yield show
+    with main.pool.connection() as db:
+        db.execute("UPDATE shows SET starts_at = %s WHERE id = %s", (at, show))
+
+
+def cancel(api, who, order):
+    return api.post(f"/api/orders/{order}/cancel", headers=who)
+
+
+def the_door():
+    who = buyer("door")
+    with main.pool.connection() as db:
+        db.execute("UPDATE users SET staff = true WHERE email = 'bdoor@example.com'")
+    return who
+
+
+def test_cancelling_sends_the_money_back_and_frees_the_seats(api, later, razorpay):
+    a, b = buyer(1), buyer(2)
+    oid = buy(api, later, a, "H11", "H12")
+    assert api.get("/api/orders", headers=a).json()[0]["cancel_until"]
+    r = cancel(api, a, oid)
+    assert r.status_code == 200 and r.json() == {"state": "refunded"}
+    assert razorpay == ["orders", "payments/pay_00000001/refund"]
+    assert taken(api, later) == set()
+    listed = api.get("/api/orders", headers=a).json()[0]
+    assert listed["cancelled"] and listed["cancel_until"] is None
+    assert hold(api, later, b, "H11").status_code == 201
+    assert cancel(api, a, oid).json() == {"state": "refunded"} and len(razorpay) == 2, "pressing twice refunds once"
+    assert taken(api, later) == {"H11"}, "and leaves the next buyer alone"
+
+
+def test_cancelling_closes_two_hours_before(api, later, razorpay):
+    a = buyer()
+    oid = buy(api, later, a, "H11")
+    starts_in(later, 119)
+    assert api.get("/api/orders", headers=a).json()[0]["cancel_until"] is None
+    r = cancel(api, a, oid)
+    assert r.status_code == 409 and "two hours" in r.json()["detail"]
+    assert state(api, a, oid) == "paid" and taken(api, later) == {"H11"} and razorpay == ["orders"]
+
+
+def test_only_your_own_paid_booking_can_be_cancelled(api, later, razorpay):
+    a, b = buyer(1), buyer(2)
+    oid = buy(api, later, a, "H11")
+    assert cancel(api, b, oid).status_code == 404 and cancel(api, {}, oid).status_code == 401
+    held = hold(api, later, b, "H12").json()["id"]
+    assert cancel(api, b, held).status_code == 409
+    assert taken(api, later) == {"H11", "H12"} and "payments/pay_00000001/refund" not in razorpay
+
+
+def test_a_used_ticket_stops_the_whole_booking_being_cancelled(api, later, razorpay):
+    a, door = buyer(1), the_door()
+    oid = buy(api, later, a, "H11", "H12")
+    token = api.get("/api/orders", headers=a).json()[0]["tickets"][0]["token"]
+    assert api.post(f"/api/door/{token}", headers=door).status_code == 200
+    assert api.get("/api/orders", headers=a).json()[0]["cancel_until"] is None
+    assert cancel(api, a, oid).status_code == 409
+    other = api.get("/api/orders", headers=a).json()[0]["tickets"][1]["token"]
+    assert api.post(f"/api/door/{other}", headers=door).status_code == 200, "the refused cancel must leave the other ticket good"
+    assert razorpay == ["orders"]
+
+
+def test_a_cancelled_ticket_is_turned_away_at_the_door(api, later):
+    a, door = buyer(1), the_door()
+    oid = buy(api, later, a, "H11")
+    token = api.get("/api/orders", headers=a).json()[0]["tickets"][0]["token"]
+    assert api.get(f"/api/door/{token}", headers=door).json()["cancelled"] is False
+    cancel(api, a, oid)
+    assert api.get(f"/api/door/{token}", headers=door).json()["cancelled"] is True
+    r = api.post(f"/api/door/{token}", headers=door)
+    assert r.status_code == 409 and "cancelled" in r.json()["detail"]
+
+
+def test_a_ticket_is_never_both_used_and_refunded(api, later):
+    a, door = buyer(1), the_door()
+    for i in range(12):
+        oid = buy(api, later, a, "H11", payment=f"pay_{i}")
+        token = next(o for o in api.get("/api/orders", headers=a).json() if o["id"] == oid)["tickets"][0]["token"]
+        gate = Barrier(2)
+
+        def go(ask):
+            gate.wait()
+            return ask().status_code
+
+        with ThreadPoolExecutor(2) as pool:
+            got = list(pool.map(go, [lambda: cancel(api, a, oid), lambda: api.post(f"/api/door/{token}", headers=door)]))
+        assert sorted(got) == [200, 409]
+        if got[1] == 200:
+            break
+
+
+def test_a_refund_razorpay_missed_is_sent_later(api, later, monkeypatch, razorpay):
+    a = buyer()
+    oid = buy(api, later, a, "H11")
+    ok = pay.call
+
+    def down(*_, **__):
+        raise pay.Unreachable("down")
+
+    monkeypatch.setattr(pay, "call", down)
+    assert cancel(api, a, oid).json() == {"state": "refund_due"}, "cancelled all the same"
+    assert taken(api, later) == set()
+    main.send_refunds()
+    assert state(api, a, oid) == "refund_due"
+    monkeypatch.setattr(pay, "call", ok)
+    main.send_refunds()
+    assert state(api, a, oid) == "refunded"
+    main.send_refunds()
+    assert razorpay.count("payments/pay_00000001/refund") == 1
+
+
+def test_a_second_payment_after_cancelling_goes_back_too(api, later, razorpay):
+    """Two pay boxes open at once: the second payment must not bring a cancelled booking back."""
+    a = buyer()
+    o = hold(api, later, a, "H11").json()
+    rz = start_paying(api, a, o["id"])
+    webhook(api, rz, 280)
+    cancel(api, a, o["id"])
+    assert webhook(api, rz, 280, payment="pay_00000002").status_code == 200
+    assert state(api, a, o["id"]) == "refunded" and taken(api, later) == set()
+    assert razorpay[-1] == "payments/pay_00000002/refund"
+    assert webhook(api, rz, 280).status_code == 200 and len(razorpay) == 3, "Razorpay repeating itself changes nothing"
+
+
 # ---- Tickets ---------------------------------------------------------------
 
 def test_a_ticket_works_once(api, show):

@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import CancelBooking from "@/components/cancel-booking";
 import TopBar from "@/components/top-bar";
 import { getCity, getOrders, getUser, type Bought } from "@/lib/api";
 import { clock, longDay, rupees } from "@/lib/when";
@@ -19,6 +20,12 @@ function describe(model: string | null, seat: string) {
   return { big: seat, kind, paper: PAPER[kind] };
 }
 
+/** For a sentence. A stadium has the same seat number in every block, so that needs saying too. */
+function name(model: string | null, seat: string) {
+  const { big, kind } = describe(model, seat);
+  return seat.includes("-") ? `${big} (${kind})` : big;
+}
+
 export default async function Tickets() {
   const user = await getUser();
   if (!user) redirect("/?next=/tickets");
@@ -34,10 +41,13 @@ export default async function Tickets() {
             <h2 className="text-3xl leading-none font-bold [font-stretch:80%] md:text-5xl">{o.title}</h2>
             <p className="mt-2 text-neutral-300">{o.venue}, {o.area}. {longDay(o.starts_at)}, {clock(o.starts_at)}</p>
             {o.state === "paid" ? (
-              <ul className="mt-5 flex flex-wrap gap-5">{o.tickets.map((t) => <li key={t.seat} className="w-full max-w-72"><Ticket order={o} ticket={t} /></li>)}</ul>
+              <>
+                <ul className="mt-5 flex flex-wrap gap-5">{o.tickets.map((t) => <li key={t.seat} className="w-full max-w-72"><Ticket order={o} ticket={t} /></li>)}</ul>
+                {o.cancel_until && <CancelBooking order={o.id} title={o.title} seats={o.seats.map((s) => describe(o.model, s).big)} amount={o.amount} until={o.cancel_until} />}
+              </>
             ) : (
               <p className="mt-4 max-w-prose text-lg leading-snug">
-                {o.seats.join(", ")} went to someone else before your payment arrived. {o.state === "refunded" ? `Your ${rupees(o.amount)} has been sent back.` : `Your ${rupees(o.amount)} is on its way back.`}
+                {o.cancelled ? `You cancelled this booking for ${o.seats.map((s) => name(o.model, s)).join(", ")}.` : `${o.seats.map((s) => name(o.model, s)).join(", ")} went to someone else before your payment arrived.`} {o.state === "refunded" ? `Your ${rupees(o.amount)} has been sent back.` : `Your ${rupees(o.amount)} is on its way back.`}
               </p>
             )}
           </section>

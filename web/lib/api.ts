@@ -24,8 +24,11 @@ export type SeatStatus = { taken: string[]; order: Order | null };
 export type Bought = Order & {
   title: string; event: string; starts_at: string; venue: string; venue_local: string | null; area: string; lang: string; model: string | null;
   tickets: { seat: string; token: string; used_at: string | null }[];
+  /** The last moment it can be cancelled, or null if it can't be. */
+  cancel_until: string | null;
+  cancelled: boolean;
 };
-export type AtDoor = { seat: string; used_at: string | null; name: string; title: string; starts_at: string; venue: string };
+export type AtDoor = { seat: string; used_at: string | null; cancelled: boolean; name: string; title: string; starts_at: string; venue: string };
 export type User = { name: string; email: string };
 
 const ask = async (path: string) => fetch(`${API}/api${path}`, { cache: "no-store", headers: { cookie: (await cookies()).toString() } });

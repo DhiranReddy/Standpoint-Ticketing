@@ -77,6 +77,25 @@ def refresh_films():
         logging.getLogger("uvicorn.error").exception("The film list wasn't saved")
 
 
+def send_refunds():
+    """Sends back all the money that's owed. Razorpay may have been down when it was first tried."""
+    with pool.connection() as db:
+        owed = [p["id"] for p in db.execute("SELECT id FROM payments WHERE state = 'refund_due' ORDER BY created_at")]
+    for payment in owed:
+        try:
+            give_back(payment)
+        except pay.Unreachable:
+            pass
+
+
+def keep_refunding():
+    while pay.KEY_ID and not films.stopping.wait(300):
+        try:
+            send_refunds()
+        except psycopg.Error:
+            logging.getLogger("uvicorn.error").exception("Refunds weren't sent")
+
+
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     pool.open(wait=True, timeout=30)
@@ -87,6 +106,7 @@ async def lifespan(_: FastAPI):
         db.execute(Path(__file__).with_name("schema.sql").read_text())
         catalogue.seed(db)
         fill_week(db)
+    Thread(target=keep_refunding, daemon=True).start()
     yield
     films.stopping.set()
     pool.close()
@@ -393,7 +413,15 @@ def orders(db: Db, user: Member):
            FROM orders o JOIN shows s ON s.id = o.show_id JOIN venues v ON v.slug = s.venue JOIN cities c ON c.slug = v.city JOIN events e ON e.slug = s.event
            WHERE o.user_id = %s AND o.state IN ('paid', 'refund_due', 'refunded') ORDER BY s.starts_at < now(), abs(extract(epoch FROM s.starts_at - now()))""",
         (user["id"],)).fetchall()
-    return [as_order(o) | {k: o[k] for k in ("title", "event", "starts_at", "venue", "venue_local", "area", "lang", "model")} | {"tickets": ticket_list(db, o["id"])} for o in rows]
+    out = []
+    for o in rows:
+        tickets, until = ticket_list(db, o["id"]), o["starts_at"] - booking.CANCEL
+        can = o["state"] == "paid" and until > datetime.now(until.tzinfo) and not any(t["used_at"] for t in tickets)
+        out.append(as_order(o) | {k: o[k] for k in ("title", "event", "starts_at", "venue", "venue_local", "area", "lang", "model")} | {
+            "tickets": tickets, "cancel_until": until if can else None,
+            # An order refunded because its payment came too late never had tickets.
+            "cancelled": o["state"] != "paid" and bool(tickets)})
+    return out
 
 
 @app.get("/api/orders/{order_id}")
@@ -435,9 +463,34 @@ def take(payment: dict):
     with pool.connection() as db:
         owed = booking.settle(db, payment)
     if owed:
-        pay.refund(payment["id"])
+        give_back(payment["id"])
+
+
+def give_back(payment: str):
+    """Safe to call again, or twice at once: Razorpay refunds a payment only once."""
+    pay.refund(payment)
+    with pool.connection() as db:
+        booking.refunded(db, payment)
+
+
+@app.post("/api/orders/{order_id}/cancel")
+def cancel_booking(order_id: UUID, user: Member):
+    try:
         with pool.connection() as db:
-            booking.refunded(db, payment["id"])
+            own_order(db, user, order_id)
+            booking.cancel(db, user["id"], order_id)
+    except booking.Refused as e:
+        raise HTTPException(409, str(e))
+    # The booking is cancelled by now, whatever Razorpay says. send_refunds tries again later.
+    with pool.connection() as db:
+        owed = [p["id"] for p in db.execute("SELECT id FROM payments WHERE order_id = %s AND state = 'refund_due'", (order_id,))]
+    for payment in owed:
+        try:
+            give_back(payment)
+        except pay.Unreachable:
+            pass
+    with pool.connection() as db:
+        return {"state": own_order(db, user, order_id)["state"]}
 
 
 class Receipt(BaseModel):
@@ -500,7 +553,7 @@ def ticket_qr(code: str, _: Ticket):
 
 def at_door(db, ticket: int) -> dict:
     row = db.execute(
-        """SELECT t.seat, t.used_at, u.name, e.title, s.starts_at, v.name AS venue FROM tickets t JOIN orders o ON o.id = t.order_id JOIN users u ON u.id = o.user_id
+        """SELECT t.seat, t.used_at, t.cancelled_at IS NOT NULL AS cancelled, u.name, e.title, s.starts_at, v.name AS venue FROM tickets t JOIN orders o ON o.id = t.order_id JOIN users u ON u.id = o.user_id
            JOIN shows s ON s.id = o.show_id JOIN venues v ON v.slug = s.venue JOIN events e ON e.slug = s.event WHERE t.id = %s""", (ticket,)).fetchone()
     if not row:
         raise HTTPException(404, "That isn't a Standpoint ticket.")
@@ -514,7 +567,6 @@ def check_ticket(ticket: Ticket, db: Db):
 
 @app.post("/api/door/{code}", dependencies=[Depends(door_staff, scope="function")])
 def use_ticket(ticket: Ticket, db: Db):
-    if not db.execute("UPDATE tickets SET used_at = now() WHERE id = %s AND used_at IS NULL RETURNING id", (ticket,)).fetchone():
-        at_door(db, ticket)
-        raise HTTPException(409, "This ticket has already been used.")
+    if not db.execute("UPDATE tickets SET used_at = now() WHERE id = %s AND used_at IS NULL AND cancelled_at IS NULL RETURNING id", (ticket,)).fetchone():
+        raise HTTPException(409, "This booking was cancelled." if at_door(db, ticket)["cancelled"] else "This ticket has already been used.")
     return at_door(db, ticket)

@@ -111,6 +111,8 @@ CREATE TABLE IF NOT EXISTS tickets (
   used_at timestamptz,
   UNIQUE (order_id, seat)
 );
+-- Kept after a booking is cancelled, so the door can say why it doesn't work.
+ALTER TABLE tickets ADD COLUMN IF NOT EXISTS cancelled_at timestamptz;
 
 -- ---- The rush ----
 -- One waiting line per show. Everyone up to number let_in has been called.

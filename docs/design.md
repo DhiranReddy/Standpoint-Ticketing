@@ -20,6 +20,7 @@ Real sales or money, resale, venue or team logos, data scraped from other ticket
 - Holds expire after 5 minutes. An expired hold can be taken at once, even if clean-up is late.
 - Payment is confirmed by the provider: its signed webhook, or its signed receipt checked with the provider. Never by the browser's word. Repeats change nothing.
 - If payment lands after the hold expired and the seat is gone, the buyer is refunded.
+- A whole booking can be cancelled until two hours before the start, unless one of its tickets has been used. The seats are free at once, and the full amount goes back. If the payment provider is down, the refund is tried again every five minutes.
 - When a sale is busy, buyers queue in arrival order.
 - Some seats are taken from the start, chosen by a sum the site and the API share. The API refuses them like any sold seat.
 - QR tickets are signed and work once.

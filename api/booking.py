@@ -14,13 +14,15 @@ import line
 
 HOLD = timedelta(minutes=5)
 MAX_SEATS = 10
+# How long before the start a booking can still be cancelled.
+CANCEL = timedelta(hours=2)
 # Seats that were gone before anyone here came, so a new show isn't empty. PRESOLD=0 turns them off.
 PRESOLD = os.environ.get("PRESOLD", "1") != "0"
 TICKET_SECRET = os.environ.get("TICKET_SECRET", "for this machine only").encode()
 
 
 class Refused(Exception):
-    """Why a hold didn't happen, in words for the buyer."""
+    """Why a hold or a cancellation didn't happen, in words for the buyer."""
 
 
 def scramble(text: str) -> float:
@@ -117,7 +119,9 @@ def settle(db, payment: dict) -> bool:
     if not new:
         return db.execute("SELECT state FROM payments WHERE id = %s", (payment["id"],)).fetchone()["state"] == "refund_due"
 
-    right = payment["currency"] == "INR" and payment["amount"] == order["amount"] * 100 and order["state"] != "paid"
+    right = payment["currency"] == "INR" and payment["amount"] == order["amount"] * 100
+    # Tickets were already made, so this is a second payment. Cancelling keeps them, so it can't be undone by one either.
+    right = right and not db.execute("SELECT 1 FROM tickets WHERE order_id = %s", (order["id"],)).fetchone()
     if right and has(db, order["user_id"], order["show_id"], order["id"]) + len(order["seats"]) <= MAX_SEATS:
         try:
             with db.transaction():
@@ -138,7 +142,33 @@ def settle(db, payment: dict) -> bool:
 
 def refunded(db, payment_id: str):
     p = db.execute("UPDATE payments SET state = 'refunded' WHERE id = %s RETURNING order_id", (payment_id,)).fetchone()
-    db.execute("UPDATE orders SET state = 'refunded' WHERE id = %s AND state = 'refund_due'", (p["order_id"],))
+    db.execute("""UPDATE orders SET state = 'refunded' WHERE id = %s AND state = 'refund_due'
+                  AND NOT EXISTS (SELECT 1 FROM payments WHERE order_id = orders.id AND state = 'refund_due')""", (p["order_id"],))
+
+
+def cancel(db, user_id: int, order_id):
+    """Gives a paid booking up: every ticket stops working, the seats are free, and the money is owed back. All of it or none.
+
+    Must run in one transaction, which a refusal rolls back.
+    """
+    db.execute("SELECT 1 FROM users WHERE id = %s FOR UPDATE", (user_id,))
+    order = db.execute(
+        "SELECT o.*, s.starts_at - clock_timestamp() < %s AS late FROM orders o JOIN shows s ON s.id = o.show_id WHERE o.id = %s FOR UPDATE OF o",
+        (CANCEL, order_id)).fetchone()
+    if order["state"] in ("refund_due", "refunded"):
+        return
+    if order["state"] != "paid":
+        raise Refused("That booking isn't paid for, so there's nothing to cancel.")
+    if order["late"]:
+        raise Refused("Bookings can't be cancelled in the last two hours before the start.")
+    # The door marks a ticket used in the same way, so only one of the two can win.
+    good = db.execute("UPDATE tickets SET cancelled_at = now() WHERE order_id = %s AND used_at IS NULL RETURNING id", (order_id,)).fetchall()
+    if len(good) < len(order["seats"]):
+        raise Refused("A ticket from this booking has been used, so it can't be cancelled.")
+    db.execute("SELECT 1 FROM show_seats WHERE order_id = %s ORDER BY seat FOR UPDATE", (order_id,))
+    db.execute("DELETE FROM show_seats WHERE order_id = %s", (order_id,))
+    db.execute("UPDATE payments SET state = 'refund_due' WHERE order_id = %s AND state = 'kept'", (order_id,))
+    db.execute("UPDATE orders SET state = 'refund_due' WHERE id = %s", (order_id,))
 
 
 # ---- Tickets ---------------------------------------------------------------

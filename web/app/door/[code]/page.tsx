@@ -16,7 +16,7 @@ export default async function Door({ params }: PageProps<"/door/[code]">) {
             <p className="text-lg leading-snug font-semibold">{t.title}<br />{t.venue}<br />{longDay(t.starts_at)}, {clock(t.starts_at)}</p>
             <h1 className="mt-6 text-8xl leading-[0.8] font-extrabold tracking-tight [font-stretch:75%]">{t.seat}</h1>
             <p className="mt-4 text-lg">{t.name}</p>
-            <LetIn code={code} usedAt={t.used_at} />
+            <LetIn code={code} usedAt={t.used_at} cancelled={t.cancelled} />
           </>
         ) : (
           <>

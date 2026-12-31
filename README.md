@@ -66,6 +66,7 @@ Standpoint is a seat-booking platform for Indian venues: cinemas, cricket and fo
 - Showtimes by cinema and day, each opening the hall with that film on its screen
 - Hold up to ten seats for five minutes, all or none, with a clock that shows what's left
 - Pay through Razorpay's test mode, then get a signed QR ticket for each seat that works once at the door
+- Cancel a booking up to two hours before the start for a full refund, and its seats go straight back on sale
 - Seats other people take fold up while you watch
 - When a sale is busy, a waiting line in arrival order that shows your number
 - With a free TMDB key: every film TMDB lists in Indian theatres now, with each city's own language first and a language filter, their pictures on the hall's screen, and their trailers from your seat
@@ -222,7 +223,7 @@ Each ground is one file in [web/venues](web/venues) that the site and the API bo
 ## Known limits
 
 - The frame rate hasn't been measured on a real mid-range Android phone.
-- Refunds and the webhook have only been tried with the stand-in. Paying has also been tried with real Razorpay test keys.
+- The webhook has only been tried with the stand-in. Paying and refunding have also been tried with real Razorpay test keys.
 - Every cinema uses the same hall.
 - The Delhi cricket ground has at least 19% fewer seats than the published figures, which disagree with each other.
 - The circuit's ground is flat. The real one rises and falls.
