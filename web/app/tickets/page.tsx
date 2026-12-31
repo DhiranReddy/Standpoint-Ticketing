@@ -10,7 +10,7 @@ import { clock, longDay, rupees } from "@/lib/when";
 import { cinema, PAPER } from "@/venues/cinema";
 import { SEAT_PAPER, STADIUMS } from "@/venues/stadiums";
 
-export const metadata: Metadata = { title: "Your tickets" };
+export const metadata: Metadata = { title: "Your tickets", robots: { index: false } };
 
 /** Cinema seats look like H11. Stadium seats look like C-2-F14: stand, block, seat. */
 function describe(model: string | null, seat: string) {

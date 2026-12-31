@@ -5,7 +5,7 @@ import Foot from "@/components/foot";
 import TopBar from "@/components/top-bar";
 import { getCities, getCity, getUser } from "@/lib/api";
 
-export const metadata: Metadata = { title: "Choose a city" };
+export const metadata: Metadata = { title: "Choose a city", description: "Films, cricket and football in seven Indian cities, and Formula 1 near Delhi, with the view from every seat in 3D.", alternates: { canonical: "/cities" } };
 
 export default async function Cities({ searchParams }: PageProps<"/cities">) {
   const [cities, user, mine, { kind }] = await Promise.all([getCities(), getUser(), getCity(), searchParams]);

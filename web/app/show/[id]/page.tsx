@@ -8,7 +8,12 @@ import { STADIUMS } from "@/venues/stadiums";
 
 export async function generateMetadata({ params }: PageProps<"/show/[id]">): Promise<Metadata> {
   const s = await getShow((await params).id);
-  return { title: `${s.title} at ${s.venue}` };
+  return {
+    title: `${s.title} at ${s.venue}`,
+    description: `See the view from any seat at ${s.venue} in 3D before you book it. A demo: no real money or tickets.`,
+    // Nobody searching for the real match should end up at a made-up one.
+    robots: { index: false },
+  };
 }
 
 export default async function ShowPage({ params, searchParams }: PageProps<"/show/[id]">) {

@@ -3,7 +3,7 @@ import LetIn from "@/components/let-in";
 import { getAtDoor } from "@/lib/api";
 import { clock, longDay } from "@/lib/when";
 
-export const metadata: Metadata = { title: "Ticket check" };
+export const metadata: Metadata = { title: "Ticket check", robots: { index: false } };
 
 export default async function Door({ params }: PageProps<"/door/[code]">) {
   const { code } = await params;

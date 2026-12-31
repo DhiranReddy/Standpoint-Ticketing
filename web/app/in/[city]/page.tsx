@@ -6,26 +6,32 @@ import Tapped from "@/components/tapped";
 import Foot from "@/components/foot";
 import TopBar from "@/components/top-bar";
 import { getListings, getUser, type Kind, type Listed } from "@/lib/api";
+import { KINDS, summary } from "@/lib/search";
 import { clock, longDay, rupees, shortDay } from "@/lib/when";
 
-const KINDS: Record<Kind, string> = { movie: "Films", cricket: "Cricket", football: "Football", racing: "Formula 1" };
 
 const one = (v: string | string[] | undefined) => (typeof v === "string" ? v : undefined);
 
-export async function generateMetadata({ params }: PageProps<"/in/[city]">): Promise<Metadata> {
-  const { city } = await getListings((await params).city, "movie");
-  return { title: `What's on in ${city.name}` };
+async function asked({ params, searchParams }: PageProps<"/in/[city]">) {
+  const [{ city: slug }, q] = await Promise.all([params, searchParams]);
+  const k = one(q.kind);
+  const kind: Kind = k === "cricket" || k === "football" || k === "racing" ? k : "movie";
+  const day = /^\d{4}-\d{2}-\d{2}$/.test(one(q.day) ?? "") ? one(q.day) : undefined;
+  return { slug, kind, day, language: one(q.language) };
 }
 
-export default async function InCity({ params, searchParams }: PageProps<"/in/[city]">) {
-  const [{ city: slug }, q] = await Promise.all([params, searchParams]);
-  const asked = one(q.kind);
-  const kind: Kind = asked === "cricket" || asked === "football" || asked === "racing" ? asked : "movie";
-  const day = /^\d{4}-\d{2}-\d{2}$/.test(one(q.day) ?? "") ? one(q.day) : undefined;
+export async function generateMetadata(props: PageProps<"/in/[city]">): Promise<Metadata> {
+  const { slug, kind, day } = await asked(props);
+  // Word for word what the page asks for, so it's only fetched once.
+  const { city, events } = await getListings(slug, kind, day);
+  return summary(city.name, city.slug, kind, events[0]?.venues[0].name);
+}
+
+export default async function InCity(props: PageProps<"/in/[city]">) {
+  const { slug, kind, day, language } = await asked(props);
   const [{ city, kinds, days, day: open, events: all }, user] = await Promise.all([getListings(slug, kind, day), getUser()]);
   // In the order the films come, so the city's own language leads.
   const languages = kind === "movie" ? Map.groupBy(all.filter((e) => e.language), (e) => e.language!) : new Map<string, Listed[]>();
-  const language = one(q.language);
   const events = language ? (languages.get(language) ?? []) : all;
   const link = (d?: string, l?: string) => `/in/${city.slug}?${new URLSearchParams({ kind: "movie", ...(d && { day: d }), ...(l && { language: l }) })}`;
 

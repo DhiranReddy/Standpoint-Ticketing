@@ -4,7 +4,7 @@ import DeleteAccount from "@/components/delete-account";
 import TopBar from "@/components/top-bar";
 import { getAuth, getCity, getUser } from "@/lib/api";
 
-export const metadata: Metadata = { title: "Privacy", description: "What Standpoint keeps about you, who else sees it, and how to delete it." };
+export const metadata: Metadata = { title: "Privacy", description: "What Standpoint keeps about you, who else sees it, and how to delete it.", alternates: { canonical: "/privacy" } };
 
 const H2 = "mt-12 text-3xl leading-none font-bold [font-stretch:80%] md:text-4xl";
 const LINK = "underline underline-offset-4";

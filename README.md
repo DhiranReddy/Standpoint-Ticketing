@@ -1,5 +1,7 @@
 # Standpoint
 
+[![Tests](https://github.com/DhiranReddy/Standpoint-Ticketing/actions/workflows/tests.yml/badge.svg)](https://github.com/DhiranReddy/Standpoint-Ticketing/actions/workflows/tests.yml)
+
 See the view from your seat before you book it.
 
 Standpoint is a seat-booking platform for Indian venues: cinemas, cricket and football stadiums, and a Formula 1 circuit. You sit in any seat in 3D, compare a few, and pick. The booking engine behind it has one job: never sell the same seat twice, even when thousands of people want it at once.
@@ -167,6 +169,8 @@ psql standpoint -c "UPDATE users SET staff = true WHERE email = 'you@example.com
 ```
 
 ### Tests
+
+GitHub runs all of these on every push. To run them yourself:
 
 ```bash
 cd web && npm test

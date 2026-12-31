@@ -8,7 +8,7 @@ import { getAuth, getUser } from "@/lib/api";
 import { safePath } from "@/lib/when";
 import hall from "@/public/hall.webp";
 
-export const metadata: Metadata = { title: { absolute: "Standpoint: sit before you book" } };
+export const metadata: Metadata = { title: { absolute: "Standpoint: sit before you book" }, alternates: { canonical: "/" } };
 
 const PROBLEMS: Record<string, string> = {
   cancelled: "You stopped before signing in. Try again, or use your email.",
