@@ -100,6 +100,9 @@ def test_matches_and_missing_things(api):
 
 def test_filling_the_week_twice_adds_nothing(api):
     with main.pool.connection() as db:
+        # Start clean, so the test passes however often it has run on this database.
+        db.execute("TRUNCATE shows")
+        main.catalogue.add_shows(db, main.today())
         n = db.execute("SELECT count(*) AS n FROM shows").fetchone()["n"]
         main.catalogue.add_shows(db, main.today())
         assert db.execute("SELECT count(*) AS n FROM shows").fetchone()["n"] == n
