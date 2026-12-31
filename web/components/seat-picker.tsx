@@ -133,7 +133,47 @@ function Countdown({ seconds, onEnd }: { seconds: number; onEnd: () => void }) {
 
 type Props = { house: House; show: Show; status: SeatStatus; /** Seats chosen before signing in. */ asked: string[] };
 
-export default function SeatPicker({ house, show, status: opening, asked }: Props) {
+function Title({ show }: { show: Show }) {
+  return (
+    <div>
+      <Link href={show.back} className="pointer-events-auto -mt-3 flex min-h-11 w-fit items-center text-sm underline underline-offset-4 md:text-base">All shows in {show.city}</Link>
+      <h1 className="text-2xl leading-none font-bold [font-stretch:80%] md:text-4xl">{show.film}</h1>
+      <p className="mt-1.5 text-sm text-neutral-200 md:text-base">{show.about}</p>
+    </div>
+  );
+}
+
+function Where({ name, show }: { name: string; show: Show }) {
+  return (
+    <>
+      <p className="flex items-baseline justify-between gap-3 leading-tight font-semibold">
+        <span>{name}</span>
+        {show.venueLocal && <span lang={show.lang} className="shrink-0">{show.venueLocal}</span>}
+      </p>
+      <p className="text-sm">{show.when}</p>
+    </>
+  );
+}
+
+/** A ground has up to 93,000 seats. Only the browser builds them: a small server takes seconds over it. */
+export default function SeatPicker(props: Props) {
+  const { house, show } = props;
+  const inBrowser = useSyncExternalStore(never, () => true, () => false);
+  if (house.hall || inBrowser) return <Picker {...props} />;
+  return (
+    <div className="flex h-dvh flex-col overflow-hidden bg-black text-white md:block">
+      <main className="relative min-h-0 flex-1 md:absolute md:inset-0">
+        <p className="grid h-full place-items-center text-neutral-300">Opening the {house.stadium.circuit ? "circuit" : "ground"}…</p>
+        <header className="absolute inset-x-0 top-0 p-4 md:p-6"><Title show={show} /></header>
+      </main>
+      <aside className="shrink-0 text-ink md:absolute md:top-6 md:right-6 md:w-80">
+        <div className="stub-bottom bg-blank px-5 pt-4 pb-3"><Where name={house.stadium.name} show={show} /></div>
+      </aside>
+    </div>
+  );
+}
+
+function Picker({ house, show, status: opening, asked }: Props) {
   const router = useRouter();
   const about = useHouse(house);
   const { seats } = about;
@@ -358,11 +398,7 @@ export default function SeatPicker({ house, show, status: opening, asked }: Prop
         )}
 
         <header className={`pointer-events-none absolute inset-x-0 top-0 flex items-start justify-between gap-4 p-4 md:p-6 ${showMap ? "bg-black" : "bg-linear-to-b from-black/80 to-transparent pb-10"}`} style={{ right: covered }}>
-          <div>
-            <Link href={show.back} className="pointer-events-auto -mt-3 flex min-h-11 w-fit items-center text-sm underline underline-offset-4 md:text-base">All shows in {show.city}</Link>
-            <h1 className="text-2xl leading-none font-bold [font-stretch:80%] md:text-4xl">{show.film}</h1>
-            <p className="mt-1.5 text-sm text-neutral-200 md:text-base">{show.about}</p>
-          </div>
+          <Title show={show} />
           {can3D && (
             <div role="group" aria-label={`How to show the ${about.word}`} className="pointer-events-auto -mt-2 flex shrink-0 gap-4">
               <button type="button" aria-pressed={!showMap} className={tab(!showMap)} onClick={() => setWantMap(false)}>{stadium?.circuit ? "Circuit" : stadium ? "Ground" : "Hall"}</button>
@@ -378,11 +414,7 @@ export default function SeatPicker({ house, show, status: opening, asked }: Prop
         className="relative max-h-[52dvh] shrink-0 overflow-y-auto text-ink md:absolute md:top-6 md:right-6 md:max-h-[calc(100dvh-48px)] md:w-80"
       >
         <div className={`stub-bottom px-5 pt-4 pb-3 ${paper}`}>
-        <p className="flex items-baseline justify-between gap-3 leading-tight font-semibold">
-          <span>{about.name}</span>
-          {show.venueLocal && <span lang={show.lang} className="shrink-0">{show.venueLocal}</span>}
-        </p>
-        <p className="text-sm">{show.when}</p>
+          <Where name={about.name} show={show} />
         </div>
 
         {(waiting || (turn && !order)) && (
