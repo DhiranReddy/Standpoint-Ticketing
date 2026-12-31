@@ -17,8 +17,8 @@ export type Place = {
   rate: number;
   /** The most it zooms in, as a share of the normal angle. */
   closest: number;
-  /** Sets where to stand and what to look at. Returns the angle across the window, in degrees. */
-  goal: (drag: { x: number; y: number }, pos: THREE.Vector3, aim: THREE.Vector3, tall: boolean) => number;
+  /** Sets where to stand and what to look at. Returns the angle across the window, in degrees. `wide` is the window's width over its height. */
+  goal: (drag: { x: number; y: number }, pos: THREE.Vector3, aim: THREE.Vector3, tall: boolean, wide: number) => number;
   /** Bends the flight. `bump` goes from 0 to 1 and back. */
   arc: (pos: THREE.Vector3, bump: number, distance: number) => void;
   after?: (step: number) => void;
@@ -118,7 +118,7 @@ export default function Rig({ place, covered }: { place: Place; covered: number 
     s.y += (drag.current.y - s.y) * k;
     s.zoom += (zoom.current - s.zoom) * k;
 
-    goal.across = place.goal(s, goal.pos, goal.aim, size.height > size.width - covered);
+    goal.across = place.goal(s, goal.pos, goal.aim, size.height > size.width - covered, (size.width - covered) / size.height);
     goal.across *= s.zoom;
 
     const f = flight.current;

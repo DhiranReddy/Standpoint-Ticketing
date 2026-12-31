@@ -5,7 +5,7 @@ import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
-import { blocksIn, closeUp, flat, opening, place as put, RAD, roofAt, sunAt, within, type Stadium, type StadiumSeat, type Stand } from "@/lib/stadium";
+import { blocksIn, flat, frame, opening, place as put, RAD, roofAt, sunAt, within, type Stadium, type StadiumSeat, type Stand } from "@/lib/stadium";
 import { EYE_HEIGHT } from "@/lib/venue";
 import Rig, { type Place } from "./rig";
 import { depth, Ground, shade, spot, Surroundings } from "./stadium-ground";
@@ -19,8 +19,10 @@ type Props = {
   sold: Set<string>;
   picked: string[];
   seated: StadiumSeat | null;
-  /** A block to look at closely before choosing a seat. */
+  /** A seat in the stand or block to look at before choosing a seat. */
   near: StadiumSeat | null;
+  /** Looking at all of that stand, not one block of it. */
+  whole: boolean;
   covered: number;
   onSeat: (s: StadiumSeat) => void;
   onNear: (s: StadiumSeat) => void;
@@ -28,7 +30,7 @@ type Props = {
 
 const COLOURS: Record<string, string> = { ...SEAT_COLOURS, taken: "#2c2e31", mine: "#fffaf0" };
 /** Blocks closer than this get seats with legs and thickness. */
-const DETAIL = 30;
+const DETAIL = 48;
 const BRIGHT = 0.95;
 
 type Block = { stand: Stand; number: number; from: number; to: number; seats: StadiumSeat[]; /** Brightness of each seat, from how much sky it sees. */ light: Float32Array };
@@ -180,8 +182,8 @@ function Light({ stadium: s, start, night }: { stadium: Stadium; start: Date; ni
   );
 }
 
-/** Taps: a stand from far away, then a seat. */
-function Taps({ stadium: s, seated, near, onSeat, onNear }: Pick<Props, "stadium" | "seated" | "near" | "onSeat" | "onNear">) {
+/** Taps: a stand from far away, then a block, then a seat. */
+function Taps({ stadium: s, seated, near, whole, onSeat, onNear }: Pick<Props, "stadium" | "seated" | "near" | "whole" | "onSeat" | "onNear">) {
   const { camera, scene, gl } = useThree();
   useEffect(() => {
     const element = gl.domElement;
@@ -210,7 +212,7 @@ function Taps({ stadium: s, seated, near, onSeat, onNear }: Pick<Props, "stadium
         }
       }
       if (!best) return;
-      if ((near || seated) && hit.distance < 45) onSeat(best);
+      if (seated ? hit.distance < 45 : near && !whole && best.stand === near.stand && best.block === near.block) onSeat(best);
       else onNear(best);
     };
     element.addEventListener("pointerdown", press);
@@ -219,7 +221,7 @@ function Taps({ stadium: s, seated, near, onSeat, onNear }: Pick<Props, "stadium
       element.removeEventListener("pointerdown", press);
       element.removeEventListener("pointerup", lift);
     };
-  }, [camera, scene, gl, s, seated, near, onSeat, onNear]);
+  }, [camera, scene, gl, s, seated, near, whole, onSeat, onNear]);
   return null;
 }
 
@@ -248,20 +250,18 @@ function Pace() {
   return null;
 }
 
-function usePlace({ stadium: s, seated, near }: Pick<Props, "stadium" | "seated" | "near">): Place {
+function usePlace({ stadium: s, seated, near, whole }: Pick<Props, "stadium" | "seated" | "near" | "whole">): Place {
   return useMemo(() => {
     const stand = near && s.stands.find((t) => t.code === near.stand)!;
-    // Every row of the stand, front to back, so a drag can walk up them.
-    const rows = stand ? stand.banks.flatMap((b) => Array.from({ length: depth(b) }, (_, i) => ({ r: b.r + i * b.pitch, y: b.y + i * b.rise }))) : [];
-    const from = near && flat(s, near.x, near.z);
-    const first = from ? rows.reduce((best, q, i) => (Math.abs(q.r - from.r) < Math.abs(rows[best].r - from.r) ? i : best), 0) : 0;
+    let fit: ReturnType<typeof frame> | undefined;
+    let fitted = 0;
     const size = s.wall.radius + (s.stretch?.by ?? 0);
     return {
-      key: seated?.id ?? (near ? `near ${near.stand} ${near.block}` : ""),
-      limit: seated ? [2.9, 1.1] : near ? [0.35, 1] : [Math.PI * 2, 0.6],
-      rate: 0.004,
+      key: seated?.id ?? (near ? `near ${near.stand} ${whole ? "" : near.block}` : ""),
+      limit: seated ? [2.9, 1.1] : near ? [0.5, 0.3] : [Math.PI * 2, 0.6],
+      rate: near && !seated ? 0.002 : 0.004,
       closest: seated ? 0.3 : 0.35,
-      goal: (drag, pos, aim, tall) => {
+      goal: (drag, pos, aim, tall, wide) => {
         if (seated) {
           pos.set(seated.x, seated.y + EYE_HEIGHT, seated.z);
           const turned = Math.atan2(pos.x, pos.z) + drag.x;
@@ -269,15 +269,16 @@ function usePlace({ stadium: s, seated, near }: Pick<Props, "stadium" | "seated"
           aim.set(-Math.sin(turned) * Math.cos(tipped), Math.sin(tipped), -Math.cos(turned) * Math.cos(tipped)).multiplyScalar(10).add(pos);
           return tall ? 62 : 74;
         }
-        if (from && rows.length) {
-          const bearing = from.bearing + (drag.x / RAD) * 0.6;
-          const at = THREE.MathUtils.clamp(first + drag.y * 30, 0, rows.length - 1);
-          const [a, b] = [rows[Math.floor(at)], rows[Math.ceil(at)]];
-          const [r, y] = [a.r + (b.r - a.r) * (at % 1), a.y + (b.y - a.y) * (at % 1)];
-          const eye = closeUp(s, bearing, r, y);
-          aim.copy(spot(s, bearing, r, y + 0.6));
-          pos.copy(spot(s, bearing, eye.r, eye.y));
-          return tall ? 44 : 62;
+        if (stand) {
+          // Worked out again only when the window changes shape.
+          if (!fit || fitted !== wide) [fit, fitted] = [frame(s, stand, wide, whole ? undefined : near.block), wide];
+          const { eye, aim: to, across } = fit;
+          pos.set(eye.x, eye.y, eye.z);
+          const [dx, dy, dz] = [to.x - eye.x, to.y - eye.y, to.z - eye.z];
+          const turned = Math.atan2(-dx, -dz) + drag.x;
+          const tipped = Math.atan2(dy, Math.hypot(dx, dz)) + drag.y;
+          aim.set(-Math.sin(turned) * Math.cos(tipped), Math.sin(tipped), -Math.cos(turned) * Math.cos(tipped)).multiplyScalar(10).add(pos);
+          return across;
         }
         const round = 205 * RAD - drag.x;
         const high = 0.8 - drag.y * 0.9;
@@ -294,7 +295,7 @@ function usePlace({ stadium: s, seated, near }: Pick<Props, "stadium" | "seated"
         pos.y += bump * distance * 0.16;
       },
     };
-  }, [s, seated, near]);
+  }, [s, seated, near, whole]);
 }
 
 export default function Stadium3D(props: Props) {

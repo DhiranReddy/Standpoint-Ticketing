@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import { STADIUMS } from "@/venues/stadiums";
-import { blocksIn, buildStadium, ceilingAt, closeUp, columns, flat, litAt, opening, outward, place, roofAt, shadeFor, sunAt, viewOf, wallsOf, within, type Stadium } from "./stadium";
+import { blocksIn, buildStadium, ceilingAt, columns, flat, frame, litAt, opening, outward, place, roofAt, shadeFor, sunAt, viewOf, wallsOf, within, type Stadium } from "./stadium";
 
 const blr = STADIUMS["bengaluru-cricket"];
 const seats = buildStadium(blr);
@@ -142,22 +142,49 @@ test("the outer wall follows the back of each stand, and stops where there are n
   expect(at(150)).toBeUndefined();
 });
 
-test.each(Object.values(STADIUMS))("$id: looking closely at any row shows the row, not a roof", (s) => {
-  const all = buildStadium(s);
-  for (const stand of s.stands)
-    for (let b = 1; b <= blocksIn(s, stand); b++) {
-      const block = all.filter((x) => x.stand === stand.code && x.block === b);
-      for (const seat of [block[0], mid(block), block.at(-1)!]) {
-        const { bearing, r } = flat(s, seat.x, seat.z);
-        const c = closeUp(s, bearing, r, seat.y);
-        expect(c.y).toBeGreaterThan(seat.y + 0.8);
-        for (let t = 0; t <= 1; t += 0.05) {
-          const top = ceilingAt(s, bearing, c.r + (r - c.r) * t, seat.y);
-          if (top !== null) expect(c.y + (seat.y + 0.6 - c.y) * t, `${seat.id} at ${t}`).toBeLessThan(top);
+/** Where a spot lands in the window: 1 is the edge, for a window `wide` times as wide as it is tall. */
+function inWindow(v: ReturnType<typeof frame>, wide: number, p: { x: number; y: number; z: number }) {
+  const [dx, dy, dz] = [v.aim.x - v.eye.x, v.aim.y - v.eye.y, v.aim.z - v.eye.z];
+  const level = Math.hypot(dx, dz);
+  const [px, py, pz] = [p.x - v.eye.x, p.y - v.eye.y, p.z - v.eye.z];
+  const on = (px * dx + pz * dz) / level;
+  const [tilt, right] = [Math.atan2(dy, level), (px * -dz + pz * dx) / level];
+  const ahead = on * Math.cos(tilt) + py * Math.sin(tilt);
+  const edge = ahead * Math.tan((v.across / 2) * (Math.PI / 180));
+  const up = ((py * Math.cos(tilt) - on * Math.sin(tilt)) / edge) * wide;
+  return { x: Math.abs(right) / edge, y: up, ahead };
+}
+
+test.each(Object.values(STADIUMS))("$id: opening a stand shows all of it, and opening a block shows every row", (s) => {
+  const all = Map.groupBy(buildStadium(s), (x) => x.stand);
+  for (const stand of s.stands) {
+    const mine = all.get(stand.code)!;
+    const n = blocksIn(s, stand);
+    for (const wide of [1.6, 0.6])
+      for (const block of [undefined, 1, Math.ceil(n / 2)]) {
+        const name = `${stand.code} block ${block ?? "all"} at ${wide}`;
+        const v = frame(s, stand, wide, block);
+        // Over the grass, so never inside another stand.
+        expect(flat(s, v.eye.x, v.eye.z).r, name).toBeLessThan(s.field.radius);
+        expect(v.eye.y, name).toBeGreaterThan(1.5);
+        const seen = block ? mine.filter((x) => x.block === block) : mine;
+        for (const x of seen) {
+          const at = inWindow(v, wide, { x: x.x, y: x.y + 0.6, z: x.z });
+          expect(at.ahead, name).toBeGreaterThan(0);
+          expect(Math.max(at.x, -at.y), `${name}: ${x.id} is out of the picture`).toBeLessThan(1);
+          expect(at.y, `${name}: ${x.id} is under the title`).toBeLessThan(0.76);
+        }
+        // Roofs and the tiers above don't cover the middle of it.
+        const x = mid(seen);
+        for (let t = 0; t <= 1; t += 0.01) {
+          const [px, py, pz] = [v.eye.x + (x.x - v.eye.x) * t, v.eye.y + (x.y + 0.6 - v.eye.y) * t, v.eye.z + (x.z - v.eye.z) * t];
+          const { bearing, r } = flat(s, px, pz);
+          const top = ceilingAt(s, bearing, r, x.y);
+          if (top !== null) expect(py, `${name}: ${x.id} is hidden`).toBeLessThan(top);
         }
       }
-    }
-});
+  }
+}, 60000);
 
 test("rows deep under a roof see less of the sky than the front", () => {
   const [front, back] = [seats.find((x) => x.id === "F-2-A5")!, seats.find((x) => x.id === "F-2-U5")!];

@@ -275,16 +275,65 @@ export function ceilingAt(s: Stadium, bearing: number, r: number, y: number): nu
   return low === Infinity || low < y + 1 ? null : low;
 }
 
-/** Where to stand to look at a row from the front: as high as fits under whatever is above it. */
-export function closeUp(s: Stadium, bearing: number, r: number, y: number) {
-  const back = Math.max(r - 11, s.field.radius * 0.5);
-  let high = y + 5.2;
-  for (let t = 0; t < 0.99; t += 0.01) {
-    const top = ceilingAt(s, bearing, back + (r - back) * t, y);
-    // The line from the camera down to the row has to pass under it.
-    if (top !== null) high = Math.min(high, (top - 0.5 - (y + 0.6) * t) / (1 - t));
+type Spot = { x: number; y: number; z: number };
+
+/**
+ * Where to stand to see all of a stand, or all of one block, and how wide to look: `across` is degrees over the window.
+ * Steps back over the grass until it fits, as high as it can without a roof or the tier above getting in the way.
+ */
+export function frame(s: Stadium, stand: Stand, wide: number, block?: number): { eye: Spot; aim: Spot; across: number } {
+  const size = (stand.to - stand.from) / blocksIn(s, stand);
+  const [from, to] = block ? [stand.from + size * (block - 1), stand.from + size * block] : [stand.from, stand.to];
+  const ends = stand.banks.flatMap((b) => [b, { r: b.r + deep(b) - b.pitch, y: b.y + (deep(b) / b.pitch - 1) * b.rise }]);
+  const sides = Array.from({ length: block ? 3 : 9 }, (_, i) => from + ((to - from) * i) / (block ? 2 : 8));
+  const points = ends.flatMap(({ r, y }) => sides.map((b) => ({ ...place(s, b, r), y: y + 0.6, floor: y })));
+  const middle = (from + to) / 2;
+  const front = place(s, middle, ends[0].r);
+  const out = outward(s, middle) * RAD;
+  const [ox, oz] = [Math.sin(out), -Math.cos(out)];
+  let best = { eye: { x: 0, y: 30, z: 0 }, aim: { ...front, y: ends[0].y }, across: 180 };
+  for (let back = 12; back < 400; back *= 1.12) {
+    const [x, z] = [front.x - ox * back, front.z - oz * back];
+    if (flat(s, x, z).r > s.field.radius - 1.5) {
+      if (back > 60) break;
+      continue;
+    }
+    let high = ends[0].y + 2 + back * 0.45;
+    for (const p of points) {
+      const far = Math.hypot(p.x - x, p.z - z);
+      // Nothing hangs over the grass, so only the last stretch matters.
+      for (let left = Math.min(far * 0.99, 45); left > 0.3; left -= 0.7) {
+        const t = 1 - left / far;
+        const { bearing, r } = flat(s, x + (p.x - x) * t, z + (p.z - z) * t);
+        const top = ceilingAt(s, bearing, r, p.floor);
+        if (top !== null) high = Math.min(high, (top - 0.3 - p.y * t) / (1 - t));
+      }
+    }
+    const eye = { x, y: Math.max(high, ends[0].y + 1.4, 2), z };
+    // Turn and tip to the middle of what has to fit.
+    const seen = points.map((p) => {
+      const [dx, dz] = [p.x - x, p.z - z];
+      return { on: dx * ox + dz * oz, right: dx * -oz + dz * ox, up: p.y - eye.y };
+    });
+    const centre = (a: number[]) => (Math.min(...a) + Math.max(...a)) / 2;
+    const yaw = centre(seen.map((p) => Math.atan2(p.right, p.on)));
+    const turned = seen.map((p) => ({ on: p.on * Math.cos(yaw) + p.right * Math.sin(yaw), right: p.right * Math.cos(yaw) - p.on * Math.sin(yaw), up: p.up }));
+    const tip = centre(turned.map((p) => Math.atan2(p.up, p.on)));
+    const reach = Math.max(...turned.map((p) => {
+      const ahead = p.on * Math.cos(tip) + p.up * Math.sin(tip);
+      return ahead < 1 ? Infinity : Math.max(Math.abs(p.right), Math.abs(p.up * Math.cos(tip) - p.on * Math.sin(tip)) * wide * 1.12) / ahead;
+    }));
+    // Room round the edges, so it doesn't feel cropped.
+    const across = (2 * Math.atan(reach * 1.18)) / RAD;
+    if (across < best.across) {
+      const [ax, az] = [ox * Math.cos(yaw) - oz * Math.sin(yaw), oz * Math.cos(yaw) + ox * Math.sin(yaw)];
+      // The page's title lies over the top, so look a little high.
+      const look = tip + 0.14 * Math.atan(Math.tan((across / 2) * RAD) / wide);
+      best = { eye, aim: { x: x + ax * back, y: eye.y + Math.tan(look) * back, z: z + az * back }, across };
+    }
+    if (across < (wide > 1 ? 58 : 44)) break;
   }
-  return { r: back, y: Math.max(high, y + 0.85) };
+  return best;
 }
 
 /** A Twenty20 takes about three hours and twenty minutes; football takes two. */

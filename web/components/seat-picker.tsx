@@ -140,6 +140,13 @@ export default function SeatPicker({ house, show, status: opening, asked }: Prop
   const [wantMap, setWantMap] = useState(false);
   const [seated, setSeated] = useState<Seat | null>(() => byId.get(asked[0]) ?? null);
   const [near, setNear] = useState<Seat | null>(null);
+  // In a ground you see the whole stand first, then one block of it.
+  const [whole, setWhole] = useState(false);
+  const openStand = useCallback((s: Seat, all: boolean) => {
+    setSeated(null);
+    setNear(s);
+    setWhole(all && seats.some((x) => x.section === s.section && (x as StadiumSeat).block > 1));
+  }, [seats]);
   const [choice, setChoice] = useState<string[]>(() => opening.order?.seats ?? [...new Set(asked)].filter((id) => byId.has(id)).slice(0, MAX_SEATS));
   const picked = useMemo(() => order?.seats ?? choice.filter((id) => !sold.has(id)), [order, choice, sold]);
   const beaten = order ? [] : choice.filter((id) => sold.has(id));
@@ -148,24 +155,60 @@ export default function SeatPicker({ house, show, status: opening, asked }: Prop
   const [paid, setPaid] = useState(false);
   const showMap = wantMap || !can3D;
 
+  // Your number in the line, when there is one. Null means you may hold seats.
+  const [waiting, setWaiting] = useState<number | null>(null);
+  const [turn, setTurn] = useState(false);
+  const [recheck, setRecheck] = useState(0);
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout>;
+    let stopped = false;
+    let waited = false;
+    const ask = async () => {
+      let again = 5;
+      try {
+        const r = await fetch(`/api/shows/${show.id}/line`, { method: "POST" });
+        // Not signed in, or sales have closed. Holding a seat says which.
+        if (stopped || (r.status >= 400 && r.status < 500)) return;
+        if (r.ok) {
+          const now: { waiting: number | null; again?: number } = await r.json();
+          if (stopped) return;
+          setWaiting(now.waiting);
+          if (now.waiting === null) {
+            setTurn(waited);
+            return;
+          }
+          waited = true;
+          setTurn(false);
+          again = now.again ?? again;
+        }
+      } catch {} // Offline: ask again soon, the place is kept.
+      if (!stopped) timer = setTimeout(ask, again * 1000);
+    };
+    ask();
+    return () => {
+      stopped = true;
+      clearTimeout(timer);
+    };
+  }, [show.id, recheck]);
+
   const [playing, setPlaying] = useState(false);
   // Only from a seat: it is what you'd see from there.
   const trailer = seated && !showMap && playing ? show.trailer : null;
-  const back = () => {
-    setPlaying(false);
+  const back = useCallback(() => {
+    if (playing) setPlaying(false);
     if (seated) setSeated(null);
+    else if (near && !whole && house.stadium) openStand(near, true);
     else setNear(null);
-  };
+  }, [playing, seated, near, whole, house, openStand]);
   useEffect(() => {
     const leave = (e: globalThis.KeyboardEvent) => {
       if (e.key !== "Escape") return;
       if (playing) setPlaying(false);
-      else if (seated) setSeated(null);
-      else setNear(null);
+      else back();
     };
     window.addEventListener("keydown", leave);
     return () => window.removeEventListener("keydown", leave);
-  }, [seated, playing]);
+  }, [back, playing]);
 
   const holding = useRef(opening.order?.id);
   const refresh = useCallback(async () => {
@@ -189,13 +232,13 @@ export default function SeatPicker({ house, show, status: opening, asked }: Prop
     } catch {} // Offline: the next round will catch up.
   }, [show.id, router, paid]);
   useEffect(() => {
-    const timer = setInterval(() => document.hidden || refresh(), paid ? 1000 : POLL);
+    const timer = setInterval(() => document.hidden || refresh(), paid ? 1000 : waiting ? POLL * 20 : POLL);
     document.addEventListener("visibilitychange", refresh);
     return () => {
       clearInterval(timer);
       document.removeEventListener("visibilitychange", refresh);
     };
-  }, [refresh, paid]);
+  }, [refresh, paid, waiting]);
 
   /** Runs one request at a time and says what went wrong. */
   const act = async (go: () => Promise<void>) => {
@@ -211,7 +254,8 @@ export default function SeatPicker({ house, show, status: opening, asked }: Prop
   const hold = () => act(async () => {
     const r = await fetch(`/api/shows/${show.id}/hold`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ seats: picked }) });
     if (r.status === 401) return router.push(`/?next=${encodeURIComponent(`/show/${show.id}?seats=${picked.join()}`)}`);
-    if (!r.ok) setNotice(await problem(r));
+    if (r.status === 429) setRecheck((n) => n + 1);
+    else if (!r.ok) setNotice(await problem(r));
     else setChoice(picked);
     await refresh();
   });
@@ -272,7 +316,7 @@ export default function SeatPicker({ house, show, status: opening, asked }: Prop
           <div className="absolute inset-0" style={{ right: covered }}>
             {stadium ? (
               <>
-                <StadiumMap stadium={stadium} seats={seats as StadiumSeat[]} sold={sold} picked={picked} seated={seated as StadiumSeat | null} near={near as StadiumSeat | null} onSeat={setSeated} onNear={setNear} />
+                <StadiumMap stadium={stadium} seats={seats as StadiumSeat[]} sold={sold} picked={picked} seated={seated as StadiumSeat | null} near={near as StadiumSeat | null} onSeat={setSeated} onNear={(s) => (s ? openStand(s, false) : setNear(null))} />
                 {(near || seated) && <button type="button" onClick={() => { setSeated(null); setNear(null); }} className={`${BACK} bg-ivory! text-ink!`}>Back to the plan</button>}
               </>
             ) : <SeatMap hall={hall!} seats={seats} sold={sold} picked={picked} seated={seated} onSeat={setSeated} />}
@@ -286,12 +330,12 @@ export default function SeatPicker({ house, show, status: opening, asked }: Prop
             className="absolute inset-0 outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ivory"
           >
             {stadium
-              ? <Stadium3D stadium={stadium} start={start!} seats={seats as StadiumSeat[]} sold={sold} picked={picked} seated={seated as StadiumSeat | null} near={near as StadiumSeat | null} covered={covered} onSeat={setSeated} onNear={setNear} />
+              ? <Stadium3D stadium={stadium} start={start!} seats={seats as StadiumSeat[]} sold={sold} picked={picked} seated={seated as StadiumSeat | null} near={near as StadiumSeat | null} whole={whole} covered={covered} onSeat={setSeated} onNear={(s) => openStand(s, !near)} />
               : <Hall3D hall={hall!} media={show.media} stills={show.stills} seats={seats} sold={sold} picked={picked} seated={seated} near={near} covered={covered} onSeat={setSeated} onNear={setNear} />}
             {!seated && <div aria-hidden className="pointer-events-none absolute inset-x-0 bottom-0 h-28 bg-linear-to-t from-black to-transparent md:hidden" />}
             {seated || near ? (
               <button type="button" onClick={back} className={BACK}>
-                {seated && near ? "Back to the rows" : `Back to the ${about.word}`}
+                {seated && near ? "Back to the rows" : near && !whole && stadium ? "Back to the stand" : `Back to the ${about.word}`}
               </button>
             ) : null}
             {seated && show.trailer && !playing && (
@@ -328,6 +372,20 @@ export default function SeatPicker({ house, show, status: opening, asked }: Prop
         <p className="text-sm">{show.when}</p>
         </div>
 
+        {(waiting || (turn && !order)) && (
+          <div role="status" className={`stub-both px-5 py-3 ${paper}`}>
+            {waiting ? (
+              <>
+                <p className="flex items-end justify-between gap-3">
+                  <span className="text-5xl leading-[0.85] font-extrabold tabular-nums [font-stretch:75%]">{waiting.toLocaleString("en-IN")}</span>
+                  <span className="text-right text-sm leading-tight">Your number in line.<br />People go in as they came.</span>
+                </p>
+                <p className="mt-2 leading-snug">Look around and choose while you wait. Keep this page open: you can hold seats when it&apos;s your turn.</p>
+              </>
+            ) : <p className="text-lg leading-snug font-bold">It&apos;s your turn. You have 10 minutes to hold your seats.</p>}
+          </div>
+        )}
+
         {/* On a phone the clock and the Pay button matter more than the seat you already chose. */}
         <div aria-live="polite" className={`px-5 pt-4 pb-4 ${mine.length ? "stub-both" : "stub-top"} ${order && (!seated || isMine) ? "max-md:hidden" : ""} ${paper}`}>
           {seated ? (
@@ -356,10 +414,12 @@ export default function SeatPicker({ house, show, status: opening, asked }: Prop
             </>
           ) : (
             <>
-              <h2 className="text-3xl leading-none font-bold [font-stretch:80%]">{near ? "Now pick a seat" : "Sit before you book"}</h2>
+              <h2 className="text-3xl leading-none font-bold [font-stretch:80%]">{!near ? "Sit before you book" : whole ? near.section : "Now pick a seat"}</h2>
               <p className="mt-2 leading-snug">
-                {near
-                  ? `${stadium ? `${about.where(near)}, ${rupees.format(near.price)}. ` : ""}Drag to move along the rows. Tap a seat to see the ${stadium ? "field" : "screen"} from it.`
+                {near && whole
+                  ? `${rupees.format(near.price)} a seat. Tap a block to see its rows. Drag to look along the stand.`
+                  : near
+                  ? `${stadium ? `${about.where(near)}, ${rupees.format(near.price)}. ` : ""}${stadium ? "Drag to look around." : "Drag to move along the rows."} Tap a seat to see the ${stadium ? "field" : "screen"} from it.`
                   : `Tap any ${stadium ? "stand, then a seat, to see the field" : "seat to see the screen"} from it. Take up to ${MAX_SEATS}.`}
               </p>
               <ul className="mt-3 flex gap-5 text-sm">
@@ -378,7 +438,7 @@ export default function SeatPicker({ house, show, status: opening, asked }: Prop
                         type="button"
                         onClick={() => {
                           const inside = seats.filter((s) => s.section === t.name);
-                          setNear(inside[Math.floor(inside.length / 2)]);
+                          openStand(inside[Math.floor(inside.length / 2)], true);
                         }}
                         className="flex min-h-11 w-full items-center justify-between gap-3 border-b border-ink/10 text-left hover:underline"
                       >
@@ -421,7 +481,7 @@ export default function SeatPicker({ house, show, status: opening, asked }: Prop
             </p>
             <Notice beaten={beaten} text={notice} />
             {!order ? (
-              <button type="button" disabled={busy} onClick={hold} className={PRIMARY}>{busy ? "One moment…" : "Hold for 5 minutes"}</button>
+              <button type="button" disabled={busy || !!waiting} onClick={hold} className={PRIMARY}>{busy ? "One moment…" : waiting ? "Hold when it's your turn" : "Hold for 5 minutes"}</button>
             ) : paid ? (
               <p role="status" className="mt-3 text-lg leading-snug font-semibold">Payment sent. Waiting for Razorpay to confirm it…</p>
             ) : (
