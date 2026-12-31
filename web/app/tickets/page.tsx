@@ -3,6 +3,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import CancelBooking from "@/components/cancel-booking";
+import Foot from "@/components/foot";
 import TopBar from "@/components/top-bar";
 import { getCity, getOrders, getUser, type Bought } from "@/lib/api";
 import { clock, longDay, rupees } from "@/lib/when";
@@ -53,6 +54,7 @@ export default async function Tickets() {
           </section>
         ))}
       </main>
+      <Foot />
     </>
   );
 }

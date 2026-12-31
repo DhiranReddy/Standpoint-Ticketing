@@ -228,6 +228,17 @@ def me(user: Visitor):
     return user and {"name": user["name"], "email": user["email"]}
 
 
+@app.delete("/api/me", status_code=204)
+def delete_account(response: Response, db: Db, user: Member):
+    """Only here. The auth service's account is shared with other sites, so it stays."""
+    try:
+        booking.forget(db, user["id"])
+    except booking.Refused as e:
+        raise HTTPException(409, str(e))
+    response.delete_cookie(COOKIE, path="/")
+    response.delete_cookie(CITY, path="/")
+
+
 # ---- Listings --------------------------------------------------------------
 
 @app.get("/api/cities")

@@ -114,6 +114,9 @@ CREATE TABLE IF NOT EXISTS tickets (
 -- Kept after a booking is cancelled, so the door can say why it doesn't work.
 ALTER TABLE tickets ADD COLUMN IF NOT EXISTS cancelled_at timestamptz;
 
+-- A deleted account keeps its row, with nobody's name on it, because payments point at it.
+ALTER TABLE users ADD COLUMN IF NOT EXISTS deleted_at timestamptz;
+
 -- ---- The rush ----
 -- One waiting line per show. Everyone up to number let_in has been called.
 CREATE TABLE IF NOT EXISTS lines (

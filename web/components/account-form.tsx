@@ -120,7 +120,7 @@ export default function AccountForm({ next, auth, problem }: Props) {
           </button>
         </div>
       )}
-      {joining && <p className="text-sm leading-snug">Standpoint is a demo, so please use a password you don&apos;t use anywhere else. Your account is kept by <a href={auth.url} className="underline underline-offset-2">one sign-in service</a> shared with this developer&apos;s other projects.</p>}
+      {joining && <p className="text-sm leading-snug">Standpoint is a demo, so please use a password you don&apos;t use anywhere else. Your account is kept by <a href={auth.url} className="underline underline-offset-2">one sign-in service</a> shared with this developer&apos;s other projects. <a href="/privacy" className="underline underline-offset-2">What we keep about you</a>.</p>}
       <p role="alert" className="font-semibold text-[#8a0f1b] empty:hidden">{errors.form}</p>
       {sent && <p role="status" className="leading-snug font-semibold">If {sent} has an account, a reset link is on its way.</p>}
       <button type="submit" disabled={busy} className="min-h-12 w-full bg-ink px-4 text-lg font-semibold text-white hover:bg-black disabled:opacity-70">

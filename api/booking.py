@@ -112,7 +112,7 @@ def settle(db, payment: dict) -> bool:
     found = db.execute("SELECT id, user_id FROM orders WHERE razorpay_order = %s", (payment["order_id"],)).fetchone()
     if not found:
         return False
-    db.execute("SELECT 1 FROM users WHERE id = %s FOR UPDATE", (found["user_id"],))
+    buyer = db.execute("SELECT deleted_at FROM users WHERE id = %s FOR UPDATE", (found["user_id"],)).fetchone()
     order = db.execute("SELECT * FROM orders WHERE id = %s FOR UPDATE", (found["id"],)).fetchone()
     new = db.execute("INSERT INTO payments (id, order_id, amount_paise, state) VALUES (%s, %s, %s, 'kept') ON CONFLICT DO NOTHING RETURNING id",
                      (payment["id"], order["id"], payment["amount"])).fetchone()
@@ -122,7 +122,7 @@ def settle(db, payment: dict) -> bool:
     right = payment["currency"] == "INR" and payment["amount"] == order["amount"] * 100
     # Tickets were already made, so this is a second payment. Cancelling keeps them, so it can't be undone by one either.
     right = right and not db.execute("SELECT 1 FROM tickets WHERE order_id = %s", (order["id"],)).fetchone()
-    if right and has(db, order["user_id"], order["show_id"], order["id"]) + len(order["seats"]) <= MAX_SEATS:
+    if right and not buyer["deleted_at"] and has(db, order["user_id"], order["show_id"], order["id"]) + len(order["seats"]) <= MAX_SEATS:
         try:
             with db.transaction():
                 if len(grab(db, order["show_id"], order["id"], order["seats"], None)) < len(order["seats"]):
@@ -169,6 +169,18 @@ def cancel(db, user_id: int, order_id):
     db.execute("DELETE FROM show_seats WHERE order_id = %s", (order_id,))
     db.execute("UPDATE payments SET state = 'refund_due' WHERE order_id = %s AND state = 'kept'", (order_id,))
     db.execute("UPDATE orders SET state = 'refund_due' WHERE id = %s", (order_id,))
+
+
+def forget(db, user_id: int):
+    """Deletes an account: takes the person out of it, but keeps what was paid. Must run in one transaction."""
+    db.execute("SELECT 1 FROM users WHERE id = %s FOR UPDATE", (user_id,))
+    if db.execute("SELECT 1 FROM orders o JOIN shows s ON s.id = o.show_id WHERE o.user_id = %s AND o.state = 'paid' AND s.starts_at > now()", (user_id,)).fetchone():
+        raise Refused("You have tickets for something that hasn't started. Cancel them first, or wait until it has.")
+    for o in db.execute("SELECT id FROM orders WHERE user_id = %s AND state = 'held' ORDER BY id FOR UPDATE", (user_id,)).fetchall():
+        release(db, o["id"])
+    db.execute("DELETE FROM sessions WHERE user_id = %s", (user_id,))
+    db.execute("DELETE FROM line WHERE user_id = %s", (user_id,))
+    db.execute("UPDATE users SET name = 'Deleted account', email = '', auth_id = NULL, city = NULL, staff = false, deleted_at = now() WHERE id = %s", (user_id,))
 
 
 # ---- Tickets ---------------------------------------------------------------

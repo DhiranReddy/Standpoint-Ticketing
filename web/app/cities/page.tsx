@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Loop } from "@/components/ground";
+import Foot from "@/components/foot";
 import TopBar from "@/components/top-bar";
 import { getCities, getCity, getUser } from "@/lib/api";
 
@@ -40,6 +41,7 @@ export default async function Cities({ searchParams }: PageProps<"/cities">) {
           </span>
         </Link>
       </main>
+      <Foot />
     </>
   );
 }

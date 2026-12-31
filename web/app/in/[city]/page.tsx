@@ -3,6 +3,7 @@ import Link from "next/link";
 import FilmList from "@/components/film-list";
 import Ground from "@/components/ground";
 import Tapped from "@/components/tapped";
+import Foot from "@/components/foot";
 import TopBar from "@/components/top-bar";
 import { getListings, getUser, type Kind, type Listed } from "@/lib/api";
 import { clock, longDay, rupees, shortDay } from "@/lib/when";
@@ -99,6 +100,7 @@ export default async function InCity({ params, searchParams }: PageProps<"/in/[c
           </div>
         )}
       </main>
+      <Foot />
     </>
   );
 }

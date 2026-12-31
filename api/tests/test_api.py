@@ -76,6 +76,13 @@ def test_the_same_person_keeps_one_account(api, people):
     assert [u["email"] for u in users()] == ["asha@new.example.com"]
 
 
+def test_coming_back_after_deleting_starts_afresh(api, people):
+    sign_in(api)
+    assert api.delete("/api/me").status_code == 204
+    sign_in(api)
+    assert [u["email"] for u in users()] == ["", "asha@example.com"]
+
+
 def test_no_name_falls_back_to_the_email(api, people):
     people["asha-token"] = (ASHA | {"name": None}, auth.PROJECT)
     assert sign_in(api).json()["name"] == "asha"

@@ -443,6 +443,57 @@ def test_a_second_payment_after_cancelling_goes_back_too(api, later, razorpay):
     assert webhook(api, rz, 280).status_code == 200 and len(razorpay) == 3, "Razorpay repeating itself changes nothing"
 
 
+# ---- Deleting an account ---------------------------------------------------
+
+def person(n=1):
+    with main.pool.connection() as db:
+        return db.execute("SELECT * FROM users WHERE id = (SELECT min(id) FROM users) + %s", (n - 1,)).fetchone()
+
+
+def test_deleting_an_account_forgets_who_it_was_but_keeps_what_was_paid(api, later):
+    a = buyer(1)
+    with main.pool.connection() as db:
+        db.execute("UPDATE users SET auth_id = gen_random_uuid(), city = 'delhi', staff = true")
+    oid = buy(api, later, a, "H11")
+    starts_in(later, -200)
+    r = api.delete("/api/me", headers=a)
+    assert r.status_code == 204 and main.COOKIE in r.headers["set-cookie"]
+    assert api.get("/api/me", headers=a).json() is None, "signed out everywhere"
+    p = person()
+    assert (p["name"], p["email"], p["auth_id"], p["city"], p["staff"]) == ("Deleted account", "", None, None, False)
+    with main.pool.connection() as db:
+        kept = db.execute("SELECT o.state, p.amount_paise FROM orders o JOIN payments p ON p.order_id = o.id WHERE o.id = %s", (oid,)).fetchone()
+    assert kept == {"state": "paid", "amount_paise": 28000}
+    assert api.delete("/api/me").status_code == 401
+
+
+def test_tickets_still_to_come_stop_an_account_being_deleted(api, later):
+    a = buyer(1)
+    oid = buy(api, later, a, "H11")
+    r = api.delete("/api/me", headers=a)
+    assert r.status_code == 409 and "Cancel" in r.json()["detail"]
+    assert person()["email"] == "b1@example.com" and api.get("/api/me", headers=a).json()
+    cancel(api, a, oid)
+    assert api.delete("/api/me", headers=a).status_code == 204
+
+
+def test_a_payment_that_lands_after_deleting_is_sent_back(api, show, razorpay):
+    a = buyer(1)
+    o = hold(api, show, a, "H11").json()
+    rz = start_paying(api, a, o["id"])
+    assert api.delete("/api/me", headers=a).status_code == 204
+    assert taken(api, show) == set(), "what they were holding is free at once"
+    assert webhook(api, rz, 280).status_code == 200
+    assert taken(api, show) == set() and razorpay[-1] == "payments/pay_00000001/refund"
+
+
+def test_deleting_one_account_leaves_everyone_else_alone(api, show):
+    a, b, c = buyer(1), buyer(2), buyer(3)
+    hold(api, show, b, "H11")
+    assert [api.delete("/api/me", headers=who).status_code for who in (a, c)] == [204, 204], "two deleted accounts can sit side by side"
+    assert api.get("/api/me", headers=b).json()["email"] == "b2@example.com" and taken(api, show) == {"H11"}
+
+
 # ---- Tickets ---------------------------------------------------------------
 
 def test_a_ticket_works_once(api, show):
