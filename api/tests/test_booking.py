@@ -132,10 +132,11 @@ def test_bad_requests_hold_nothing(api, show):
         assert hold(api, show, who, *bad).status_code == 422
     assert hold(api, 999999999, who, "H1").status_code == 404
     with main.pool.connection() as db:
-        match = db.execute("SELECT s.id FROM shows s JOIN events e ON e.slug = s.event WHERE e.kind = 'cricket' LIMIT 1").fetchone()["id"]
+        early = db.execute(
+            "INSERT INTO shows (event, venue, starts_at, format, price_from, on_sale_at) VALUES ('carrom', 'kaveri-talkies', now() + interval '3 days', '2D', 180, now() + interval '1 day') RETURNING id").fetchone()["id"]
         past = db.execute(
             "INSERT INTO shows (event, venue, starts_at, format, price_from) VALUES ('carrom', 'kaveri-talkies', now() - interval '1 minute', '2D', 180) RETURNING id").fetchone()["id"]
-    assert hold(api, match, who, "H1").status_code == 409
+    assert hold(api, early, who, "H1").status_code == 409
     assert hold(api, past, who, "H1").status_code == 409
     assert taken(api, show) == set()
 

@@ -28,5 +28,5 @@
 - [x] 3D bowl: overview, then block, then seat
 - [x] Flat plan with the same steps for keyboards and devices without 3D
 - [x] Checked against the photos, on desktop and at phone width
-- [ ] Frame rate on a real mid-range Android phone (61 a second on a laptop)
-- [ ] The other six cricket grounds
+- [ ] Frame rate on a real mid-range Android phone (about 48 a second for the whole ground on a laptop)
+- [x] The other six cricket grounds, and the football ones: see [grounds.md](grounds.md)

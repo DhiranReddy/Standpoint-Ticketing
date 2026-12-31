@@ -23,7 +23,7 @@ Standpoint is a seat-booking platform for Indian venues: cinemas first, then cri
 - Compare up to ten seats by view and price
 - A flat seat map that works by keyboard and screen reader, and takes over when a device has no 3D
 
-- A 34,407-seat cricket ground in Bengaluru, with stands, tiers and roofs that follow a real one. Pick a stand, then a block, then a seat, and see how far off the pitch is and when the sun leaves you. [What's measured and what's estimated](docs/plan-week-3-cricket.md)
+- A cricket and a football ground in each of the seven cities, up to 67,000 seats, with stands, tiers, roofs and streets that follow real ones. Pick a stand, then a block, then a seat, and see how far off the pitch is and when the sun leaves you. [What's measured and what's estimated](docs/grounds.md)
 - Accounts, seven cities, and a rolling week of films, with cricket and football fixtures in every city
 - Showtimes by cinema and day, each opening the hall with that film on its screen
 - Hold up to ten seats for five minutes, all or none, with a clock that shows what's left
@@ -31,7 +31,7 @@ Standpoint is a seat-booking platform for Indian venues: cinemas first, then cri
 - Seats other people take fold up while you watch
 - With a free TMDB key: every film TMDB lists in Indian theatres now, with each city's own language first and a language filter, their pictures on the hall's screen, and their trailers from your seat
 
-Payments are test payments, so no real money moves. Every venue name and team is fictional, and so is every showtime. The films are real if you add a TMDB key, and made up if you don't. Cricket in Bengaluru is open. Other matches are listed, but can't be opened until their stadiums are built. Stadium map data © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors.
+Payments are test payments, so no real money moves. Every venue name and team is fictional, and so is every showtime. The films are real if you add a TMDB key, and made up if you don't. Stadium map data © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors.
 
 ## Run it
 
@@ -152,13 +152,17 @@ python tools/bake.py web/venues/cinema.json web/public/venues/cinema --size 2048
 
 `tools/render_film.py` and `tools/posters.py` render the films and their posters, and `tools/textures.py` draws the fabric, carpet and timber.
 
+## How the grounds are made
+
+Each ground is one file in [web/venues](web/venues) that the site and the API both read. `tools/grounds.py` writes them, and `tools/around.py` fetches the streets and buildings around each from OpenStreetMap. The site builds every stand, roof and seat from that file in the browser. [docs/grounds.md](docs/grounds.md) has the sources.
+
 ## What's next
 
 1. ~~Cinema in 3D~~
 2. ~~Cinema booking: seat holds, test payments, QR tickets, live seat status~~
-3. Cricket stadiums: Bengaluru is done, six to go
+3. ~~Cricket stadiums in all seven cities~~
 4. The rush: a waiting queue and a 5,000-buyer test, results published
-5. Football stadium on the same engine
+5. ~~Football stadiums on the same engine~~
 6. Launch
 
 The full plan is in [PLAN.md](PLAN.md), and the design is in [docs/design.md](docs/design.md).

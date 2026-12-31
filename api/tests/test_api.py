@@ -69,8 +69,8 @@ def test_matches_and_missing_things(api):
     r = api.get("/api/cities/kolkata", params={"kind": "football"}).json()
     assert r["kinds"] == ["movie", "cricket", "football"]
     s = r["events"][0]["venues"][0]["shows"][0]
-    assert s["on_sale_at"] < s["starts_at"]
-    assert api.get(f"/api/shows/{s['id']}").json()["model"] is None
+    assert s["on_sale_at"] is None, "the ground is built, so its seats are on sale"
+    assert api.get(f"/api/shows/{s['id']}").json()["model"] == "kolkata-football"
     assert api.get("/api/cities/atlantis").status_code == 404
     assert api.get("/api/shows/999999999").status_code == 404
 
@@ -131,3 +131,20 @@ def test_filling_the_week_twice_adds_nothing(api):
         assert db.execute("SELECT count(*) AS n FROM shows").fetchone()["n"] == n
         main.catalogue.add_shows(db, main.today() + timedelta(days=1))
         assert db.execute("SELECT count(*) AS n FROM shows").fetchone()["n"] > n
+
+
+def test_seats_are_loaded_again_only_when_a_ground_changes(api, monkeypatch):
+    drawn = []
+    real = main.catalogue.stadium_seats
+    monkeypatch.setattr(main.catalogue, "stadium_seats", lambda m: drawn.append(m) or real(m))
+    with main.pool.connection() as db:
+        count = lambda: db.execute("SELECT count(*) AS n FROM seats WHERE model = 'mumbai-football'").fetchone()["n"]  # noqa: E731
+        main.catalogue.seed(db)
+        assert drawn == []
+        smaller = json.loads(json.dumps(main.catalogue.STADIUMS["mumbai-football"]))
+        gone = smaller["stands"].pop()
+        monkeypatch.setitem(main.catalogue.STADIUMS, "mumbai-football", smaller)
+        before = count()
+        main.catalogue.seed(db)
+        assert drawn and count() < before, gone["code"]
+        db.rollback()

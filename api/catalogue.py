@@ -1,4 +1,5 @@
 """The fictional listings: cities, venues, films, matches, and a rolling week of shows."""
+import hashlib
 import json
 import math
 from datetime import date, datetime, time, timedelta
@@ -32,7 +33,7 @@ VENUES = [
     ("sampige-cinema", "bengaluru", "Sampige Cinema", None, "Jayanagar", "cinema", "cinema"),
     ("lakeside-screens", "bengaluru", "Lakeside Screens", None, "Whitefield", "cinema", "cinema"),
     ("garden-city-oval", "bengaluru", "Garden City Oval", None, "Central Bengaluru", "cricket", None),
-    ("ulsoor-arena", "bengaluru", "Ulsoor Arena", None, "Ulsoor", "football", None),
+    ("ulsoor-arena", "bengaluru", "Ulsoor Arena", None, "Kasturba Road", "football", None),
     ("musi-talkies", "hyderabad", "Musi Talkies", None, "Himayatnagar", "cinema", "cinema"),
     ("banjara-screens", "hyderabad", "Banjara Screens", None, "Banjara Hills", "cinema", "cinema"),
     ("deccan-oval", "hyderabad", "Deccan Oval", None, "Uppal", "cricket", None),
@@ -54,14 +55,14 @@ VENUES = [
     ("golconda-screens", "hyderabad", "Golconda Screens", None, "Gachibowli", "cinema", "cinema"),
     ("musi-ground", "hyderabad", "Musi Ground", None, "Gachibowli", "football", None),
     ("kapali-talkies", "chennai", "Kapali Talkies", None, "Mylapore", "cinema", "cinema"),
-    ("kotturpuram-ground", "chennai", "Kotturpuram Ground", None, "Kotturpuram", "football", None),
+    ("kotturpuram-ground", "chennai", "Kotturpuram Ground", None, "Periamet", "football", None),
     ("lakefront-screens", "mumbai", "Lakefront Screens", None, "Powai", "cinema", "cinema"),
-    ("seaface-ground", "mumbai", "Seaface Ground", None, "Andheri East", "football", None),
+    ("seaface-ground", "mumbai", "Seaface Ground", None, "Andheri West", "football", None),
     ("papankala-screens", "delhi", "Papankala Screens", None, "Dwarka", "cinema", "cinema"),
-    ("yamuna-ground", "delhi", "Yamuna Ground", None, "Dwarka", "football", None),
+    ("yamuna-ground", "delhi", "Yamuna Ground", None, "Pragati Vihar", "football", None),
     ("bridge-talkies", "kolkata", "Bridge Talkies", None, "Howrah", "cinema", "cinema"),
     ("marine-screens", "kochi", "Marine Screens", None, "Marine Drive", "cinema", "cinema"),
-    ("periyar-oval", "kochi", "Periyar Oval", None, "Kakkanad", "cricket", None),
+    ("periyar-oval", "kochi", "Periyar Oval", None, "Kaloor", "cricket", None),
     ("vembanad-ground", "kochi", "Vembanad Ground", None, "Kaloor", "football", None),
 ]
 
@@ -115,17 +116,29 @@ HALLS = next(p for p in (Path(__file__).with_name("venues"), Path(__file__).pare
 STADIUMS = {p.stem: json.loads(p.read_text()) for p in sorted(HALLS.glob("*-*.json"))}
 
 
+def walk(s: dict, bearing: float, r: float) -> float:
+    """Metres along a row at distance r, from the end of the ground round to an angle. The same sum as walk in web/lib/stadium.ts."""
+    if not (long := s.get("stretch")):
+        return math.pi / 180 * r * bearing
+    edge, arc, by = math.pi / 2 * s["field"]["radius"], math.pi / 2 * r, long["by"]
+    bend = 90 * edge / (edge + by)
+    q, f = divmod(bearing - long["along"], 90)
+    part = lambda f: f / bend * arc if f < bend else arc + (f - bend) * by / (90 - bend)  # noqa: E731
+    return (q + 1) * (arc + by) - part(90 - f) if q % 2 else q * (arc + by) + part(f)
+
+
 def stadium_seats(model: str):
-    """The same seat names as buildStadium in web/lib/stadium.ts. Only + - * / on both sides, so the sums agree to the last bit."""
+    """The same seat names as buildStadium in web/lib/stadium.ts. Tests on both sides check the total in the config."""
     s = STADIUMS[model]
     for stand in s["stands"]:
-        blocks = max(1, math.floor((stand["to"] - stand["from"]) * math.pi / 180 * stand["banks"][0]["r"] / s["blockWidth"] + 0.5))
+        blocks = max(1, math.floor((walk(s, stand["to"], stand["banks"][0]["r"]) - walk(s, stand["from"], stand["banks"][0]["r"])) / s["blockWidth"] + 0.5))
         wide = (stand["to"] - stand["from"]) / blocks
         for b in range(blocks):
             row = 0
             for bank in stand["banks"]:
                 for i in range(sum(n for _, n in bank["seats"])):
-                    count = math.floor((wide * math.pi / 180 * (bank["r"] + i * bank["pitch"]) - s["aisle"]) / s["seatWidth"] + 1e-9)
+                    r, start = bank["r"] + i * bank["pitch"], stand["from"] + wide * b
+                    count = math.floor((walk(s, start + wide, r) - walk(s, start, r) - s["aisle"]) / s["seatWidth"] + 1e-9)
                     letter = ("" if row < 26 else "A") + chr(65 + row % 26)
                     for n in range(1, count + 1):
                         yield model, f"{stand['code']}-{b + 1}-{letter}{n}", stand["name"], stand["price"]
@@ -144,11 +157,16 @@ def seed(db):
     """Safe to run again: existing rows are left alone."""
     cur = db.cursor()
     cur.executemany("INSERT INTO cities VALUES (%s, %s, %s, %s, %s) ON CONFLICT DO NOTHING", [(*c, i) for i, c in enumerate(CITIES)])
-    cur.executemany("INSERT INTO venues VALUES (%s, %s, %s, %s, %s, %s, %s) ON CONFLICT (slug) DO UPDATE SET model = excluded.model",
+    cur.executemany("INSERT INTO venues VALUES (%s, %s, %s, %s, %s, %s, %s) ON CONFLICT (slug) DO UPDATE SET model = excluded.model, area = excluded.area",
                     [(*v[:6], v[6] or (f"{v[1]}-{v[5]}" if f"{v[1]}-{v[5]}" in STADIUMS else None)) for v in VENUES])
     cur.executemany(
         "INSERT INTO events (slug, title, local_title, language, certificate, minutes, genre, about, kind) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, 'movie') ON CONFLICT DO NOTHING", FILMS)
     cur.executemany("INSERT INTO events (slug, kind, title, about) VALUES (%s, %s, %s, %s) ON CONFLICT DO NOTHING", [m[:4] for m in MATCHES])
+    # Half a million seats take seconds to load, so only do it when a ground, or the way seats are named, has changed.
+    drawing = "".join([json.dumps(STADIUMS), (HALLS / "cinema.json").read_text(), Path(__file__).read_text()])
+    mark = hashlib.sha256(drawing.encode()).hexdigest()
+    if cur.execute("SELECT obj_description('seats'::regclass) AS mark").fetchone()["mark"] == mark:
+        return
     cur.execute("CREATE TEMP TABLE drawn (LIKE seats) ON COMMIT DROP")
     with cur.copy("COPY drawn FROM STDIN") as copy:
         for seat in chain(hall_seats("cinema"), *map(stadium_seats, STADIUMS)):
@@ -157,6 +175,7 @@ def seed(db):
                    WHERE (seats.section, seats.price) IS DISTINCT FROM (excluded.section, excluded.price)""")
     # A redrawn ground may have fewer seats. Tickets already sold keep their names.
     cur.execute("DELETE FROM seats s WHERE NOT EXISTS (SELECT 1 FROM drawn d WHERE d.model = s.model AND d.seat = s.seat)")
+    cur.execute(f"COMMENT ON TABLE seats IS '{mark}'")
 
 
 def add_shows(db, today: date, real: list[tuple[str, str]] = ()):

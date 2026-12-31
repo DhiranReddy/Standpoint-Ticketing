@@ -9,7 +9,7 @@ import { buildSeats, viewFrom, type Hall, type Seat, type View } from "@/lib/ven
 import type { SeatStatus } from "@/lib/api";
 import { openCheckout } from "@/lib/checkout";
 import { PAPER } from "@/venues/cinema";
-import { SEAT_PAPER } from "@/venues/stadiums";
+import { SEAT_COLOURS, SEAT_PAPER } from "@/venues/stadiums";
 import SeatMap from "./seat-map";
 import StadiumMap from "./stadium-map";
 
@@ -88,7 +88,8 @@ function useHouse(house: House) {
       where: (s: Seat) => `${s.section}, block ${(s as StadiumSeat).block}`,
       verdict: (s: Seat) => {
         const v = viewOf(s as StadiumSeat, stadium);
-        const side = v.side < 25 ? "Behind the bowler's arm" : v.side > 65 ? "Square of the wicket" : "At an angle to the pitch";
+        const [end, across, between] = stadium.sport === "football" ? ["Behind the goal", "Near the halfway line", "Towards a corner flag"] : ["Behind the bowler's arm", "Square of the wicket", "At an angle to the pitch"];
+        const side = v.side < 25 ? end : v.side > 65 ? across : between;
         return `${side}${v.column ? ", with a column partly in the way" : ""}. ${shadeFor(s as StadiumSeat, stadium, start)}`;
       },
       more: (s: Seat) => {
@@ -242,6 +243,12 @@ export default function SeatPicker({ house, show, status: opening, asked }: Prop
   const mine = picked.map((id) => byId.get(id)!);
   const total = mine.reduce((sum, s) => sum + s.price, 0);
   const { hall, stadium } = house;
+  // Free seats are whatever colours this ground's seats are.
+  const free = useMemo(() => {
+    if (!stadium) return undefined;
+    const inks = [...new Set(stadium.stands.flatMap((t) => t.panels ?? t.banks.flatMap((b) => b.seats.map(([c]) => c))))].slice(0, 3).map((c) => SEAT_COLOURS[c]);
+    return { background: `linear-gradient(90deg, ${inks.map((c, i) => `${c} ${(i * 100) / inks.length}% ${((i + 1) * 100) / inks.length}%`).join(", ")})` };
+  }, [stadium]);
   const isMine = !!seated && picked.includes(seated.id);
   const isTaken = !!seated && sold.has(seated.id);
   const full = picked.length === MAX_SEATS;
@@ -356,9 +363,9 @@ export default function SeatPicker({ house, show, status: opening, asked }: Prop
                   : `Tap any ${stadium ? "stand, then a seat, to see the field" : "seat to see the screen"} from it. Take up to ${MAX_SEATS}.`}
               </p>
               <ul className="mt-3 flex gap-5 text-sm">
-                {[["Free", stadium ? "bg-[linear-gradient(90deg,#e3ad2c_33%,#a3272e_33%_66%,#2b5c9e_66%)]" : "bg-velvet"], [stadium ? "Taken" : "Taken, folded up", "bg-neutral-700"], ["Yours", "bg-ivory outline-1 outline-ink/40"]].map(([k, c]) => (
+                {[["Free", stadium ? "" : "bg-velvet"], [stadium ? "Taken" : "Taken, folded up", "bg-neutral-700"], ["Yours", "bg-ivory outline-1 outline-ink/40"]].map(([k, c]) => (
                   <li key={k} className="flex items-center gap-1.5">
-                    <span aria-hidden className={`h-3.5 w-3 rounded-t-[4px] rounded-b-[1px] ${c}`} />
+                    <span aria-hidden style={k === "Free" ? free : undefined} className={`h-3.5 w-3 rounded-t-[4px] rounded-b-[1px] ${c}`} />
                     {k}
                   </li>
                 ))}

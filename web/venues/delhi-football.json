@@ -1,0 +1,36 @@
+{
+ "id": "delhi-football",
+ "name": "Yamuna Ground",
+ "sport": "football",
+ "seatWidth": 0.5,
+ "aisle": 1.2,
+ "blockWidth": 15,
+ "place": {"lat": 28.582764, "lon": 77.234461},
+ "stretch": {"along": 3, "by": 34},
+ "field": {"radius": 56, "rope": 0, "turn": 3, "pitch": [105, 68], "track": [84.39, 36.5]},
+ "wall": {"radius": 144},
+ "steel": "#d5d8d8",
+ "mast": "#c5c9ca",
+ "top": 46,
+ "stands": [
+  {"code": "W1L", "name": "West Centre Lower", "from": 252.7, "to": 293.3, "price": 2000, "banks": [{"r": 60, "y": 1.6, "pitch": 0.85, "rise": 0.32, "seats": [["blue", 12], ["red", 12]]}]},
+  {"code": "W1U", "name": "West Centre Upper", "from": 252.7, "to": 293.3, "price": 1400, "banks": [{"r": 82, "y": 11.6, "pitch": 0.9, "rise": 0.46, "seats": [["navy", 26]]}]},
+  {"code": "W2L", "name": "West North Lower", "from": 294.58, "to": 325.89, "price": 800, "banks": [{"r": 60, "y": 1.6, "pitch": 0.85, "rise": 0.32, "seats": [["blue", 12], ["red", 12]]}]},
+  {"code": "W2U", "name": "West North Upper", "from": 294.58, "to": 325.89, "price": 550, "banks": [{"r": 82, "y": 11.6, "pitch": 0.9, "rise": 0.46, "seats": [["navy", 26]]}]},
+  {"code": "W3L", "name": "West South Lower", "from": 220.11, "to": 251.42, "price": 800, "banks": [{"r": 60, "y": 1.6, "pitch": 0.85, "rise": 0.32, "seats": [["blue", 12], ["red", 12]]}]},
+  {"code": "W3U", "name": "West South Upper", "from": 220.11, "to": 251.42, "price": 550, "banks": [{"r": 82, "y": 11.6, "pitch": 0.9, "rise": 0.46, "seats": [["navy", 26]]}]},
+  {"code": "NL", "name": "North Stand Lower", "from": 326.84, "to": 399.16, "price": 400, "banks": [{"r": 60, "y": 1.6, "pitch": 0.85, "rise": 0.32, "seats": [["blue", 12], ["red", 12]]}]},
+  {"code": "NU", "name": "North Stand Upper", "from": 326.84, "to": 399.16, "price": 300, "banks": [{"r": 82, "y": 11.6, "pitch": 0.9, "rise": 0.46, "seats": [["navy", 26]]}]},
+  {"code": "E1L", "name": "East Stand North Lower", "from": 40.11, "to": 91.84, "price": 500, "banks": [{"r": 60, "y": 1.6, "pitch": 0.85, "rise": 0.32, "seats": [["blue", 12], ["red", 12]]}]},
+  {"code": "E1U", "name": "East Stand North Upper", "from": 40.11, "to": 91.84, "price": 350, "banks": [{"r": 82, "y": 11.6, "pitch": 0.9, "rise": 0.46, "seats": [["navy", 26]]}]},
+  {"code": "E2L", "name": "East Stand South Lower", "from": 93.0, "to": 145.89, "price": 500, "banks": [{"r": 60, "y": 1.6, "pitch": 0.85, "rise": 0.32, "seats": [["blue", 12], ["red", 12]]}]},
+  {"code": "E2U", "name": "East Stand South Upper", "from": 93.0, "to": 145.89, "price": 350, "banks": [{"r": 82, "y": 11.6, "pitch": 0.9, "rise": 0.46, "seats": [["navy", 26]]}]},
+  {"code": "SL", "name": "South Stand Lower", "from": 146.84, "to": 219.16, "price": 400, "banks": [{"r": 60, "y": 1.6, "pitch": 0.85, "rise": 0.32, "seats": [["blue", 12], ["red", 12]]}]},
+  {"code": "SU", "name": "South Stand Upper", "from": 146.84, "to": 219.16, "price": 300, "banks": [{"r": 82, "y": 11.6, "pitch": 0.9, "rise": 0.46, "seats": [["navy", 26]]}]}
+ ],
+ "roofs": [
+  {"from": 3, "to": 363, "look": "fabric", "line": [[72, 36], [106, 43], [142, 25]]}
+ ],
+ "masts": [],
+ "seats": 58240
+}

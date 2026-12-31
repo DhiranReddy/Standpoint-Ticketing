@@ -4,7 +4,7 @@
 
 **Goal:** a seat-booking platform for Indian venues where you see the view from any seat in 3D, then buy it in a sale that never sells one seat twice.
 
-**Status:** weeks 1 and 2 of 6 are done, and week 3 has its first stadium. The goals, limits and booking rules are in [docs/design.md](docs/design.md).
+**Status:** weeks 1 and 2 of 6 are done. Every city's cricket and football ground is open; what's left of week 3 is the phone frame rate. The goals, limits and booking rules are in [docs/design.md](docs/design.md).
 
 ## Week 1: cinema in 3D (done)
 
@@ -44,7 +44,7 @@ Details: [docs/plan-week-1-cinema.md](docs/plan-week-1-cinema.md)
 
 ## Still to improve
 
-- [ ] Matches outside Bengaluru cricket can't be opened until their stadiums are built, so they show an on-sale date
+- [ ] Delhi cricket has a third fewer seats than published, and Hyderabad football over half as many again
 - [ ] Every cinema uses the same hall model
 - [ ] Forgotten passwords: needs an email service, so it waits for launch
 
@@ -69,12 +69,13 @@ Details: [docs/plan-week-1-cinema.md](docs/plan-week-1-cinema.md)
 
 - [x] Oval bowl shape in the venue engine, 20,000+ seats
 - [x] Bengaluru, 34,407 seats, laid out from public maps, plans and photos
-- [ ] Hyderabad, Chennai, Mumbai, Delhi, Kolkata and Kochi, where there is enough to go on
+- [x] Hyderabad, Chennai, Mumbai, Delhi, Kolkata and Kochi
+- [x] Realistic look: concrete, roofs, boards, floodlights, and the real streets around each ground
 - [ ] Stay above 30 frames per second on a mid-range Android phone
 - [x] Distance to the pitch, and shade at match time from sun position and roof
 - [x] Stand, then block, then seat navigation
 
-Sources and estimates for each ground: [docs/plan-week-3-cricket.md](docs/plan-week-3-cricket.md)
+Sources and estimates for each ground: [docs/grounds.md](docs/grounds.md)
 
 ## Week 4: the rush
 
@@ -85,7 +86,8 @@ Sources and estimates for each ground: [docs/plan-week-3-cricket.md](docs/plan-w
 
 ## Week 5: football stadium
 
-- [ ] Rectangular bowl shape on the same engine
+- [x] Long bowl shape, straight sides and round ends, on the same engine
+- [x] All seven football grounds
 
 ## Week 6: launch
 

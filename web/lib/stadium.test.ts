@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import { STADIUMS } from "@/venues/stadiums";
-import { buildStadium, columns, litAt, shadeFor, sunAt, viewOf } from "./stadium";
+import { blocksIn, buildStadium, ceilingAt, closeUp, columns, flat, litAt, opening, outward, place, roofAt, shadeFor, sunAt, viewOf, wallsOf, within, type Stadium } from "./stadium";
 
 const blr = STADIUMS["bengaluru-cricket"];
 const seats = buildStadium(blr);
@@ -20,14 +20,14 @@ test("bengaluru is within 2% of the cricket board's 33,800", () => {
 test.each(Object.values(STADIUMS))("$id: nobody shares a space, sits on the field, or outside the wall", (s) => {
   const all = buildStadium(s);
   for (const x of all) {
-    const r = Math.hypot(x.x, x.z);
+    const { r } = flat(s, x.x, x.z);
     expect(r).toBeGreaterThan(s.field.radius);
     expect(r).toBeLessThan(s.wall.radius);
   }
   const rows = Map.groupBy(all, (x) => `${x.stand}-${x.block}-${x.row}`);
   for (const row of rows.values())
     for (let i = 1; i < row.length; i++) expect(Math.hypot(row[i].x - row[i - 1].x, row[i].z - row[i - 1].z)).toBeGreaterThan(s.seatWidth - 0.01);
-});
+}, 30_000); // up to 67,000 seats, on a busy machine
 
 test("stands are where the map says: C north, P1 south, H east, A north-west", () => {
   const c = mid(from("C")), p = mid(from("P1")), h = mid(from("H")), a = mid(from("A"));
@@ -100,4 +100,115 @@ test("the sun never slips between two steps of a sloping roof", () => {
 test("shade gives the longest spell of sun, not a stray minute later on", () => {
   // Seat H1 loses the sun at 4:45, then gets a few minutes more under the far roof near 6 pm.
   expect(shadeFor(seats.find((x) => x.id === "M4-2-H1")!, blr, new Date("2027-01-09T15:30:00+05:30"))).toBe("In the sun until 4:45 pm.");
+});
+
+const oval: Stadium = { ...blr, id: "oval", stretch: { along: 30, by: 25 } };
+
+test("a long ground has straight sides and round ends, keeps its rows apart, and maps back to where it came from", () => {
+  const end = place(oval, 30, 70), side = place(oval, 120, 70);
+  expect(Math.hypot(end.x, end.z)).toBeCloseTo(95);
+  expect(Math.hypot(side.x, side.z)).toBeCloseTo(70);
+  // Along a side, the way out doesn't turn.
+  expect(outward(oval, 117)).toBeCloseTo(120);
+  expect(outward(oval, 123)).toBeCloseTo(120);
+  for (let b = 0; b < 360; b += 7) {
+    const [p, q] = [place(oval, b, 60), place(oval, b, 105)];
+    expect(Math.hypot(p.x - q.x, p.z - q.z)).toBeCloseTo(45);
+    for (const r of [5, 60, 72.5, 105]) {
+      const p = place(oval, b, r), back = flat(oval, p.x, p.z);
+      expect(back.r).toBeCloseTo(r, 5);
+      expect(Math.cos((back.bearing - b) * Math.PI / 180)).toBeCloseTo(1, 8);
+    }
+  }
+});
+
+test("seats on a long ground don't overlap, even where a side meets an end", () => {
+  const rows = Map.groupBy(buildStadium(oval), (x) => `${x.stand}-${x.block}-${x.row}`);
+  for (const row of rows.values())
+    for (let i = 1; i < row.length; i++) {
+      const gap = Math.hypot(row[i].x - row[i - 1].x, row[i].z - row[i - 1].z);
+      expect(gap).toBeGreaterThan(oval.seatWidth * 0.99);
+      expect(gap).toBeLessThan(oval.seatWidth * 1.01);
+    }
+});
+
+test("the outer wall follows the back of each stand, and stops where there are no stands", () => {
+  const part: Stadium = { ...blr, stands: blr.stands.filter((t) => ["C", "GT", "D"].includes(t.code)) };
+  const walls = wallsOf(part);
+  const at = (b: number) => walls.find((w) => b >= w.from && b <= w.to);
+  // C is under the Grand Terrace, so the wall is behind the terrace. D is on its own.
+  expect(at(10)!.r).toBeGreaterThan(at(280)!.r + 5);
+  expect(at(10)!.tall).toBeGreaterThan(at(280)!.tall);
+  expect(at(150)).toBeUndefined();
+});
+
+test.each(Object.values(STADIUMS))("$id: looking closely at any row shows the row, not a roof", (s) => {
+  const all = buildStadium(s);
+  for (const stand of s.stands)
+    for (let b = 1; b <= blocksIn(s, stand); b++) {
+      const block = all.filter((x) => x.stand === stand.code && x.block === b);
+      for (const seat of [block[0], mid(block), block.at(-1)!]) {
+        const { bearing, r } = flat(s, seat.x, seat.z);
+        const c = closeUp(s, bearing, r, seat.y);
+        expect(c.y).toBeGreaterThan(seat.y + 0.8);
+        for (let t = 0; t <= 1; t += 0.05) {
+          const top = ceilingAt(s, bearing, c.r + (r - c.r) * t, seat.y);
+          if (top !== null) expect(c.y + (seat.y + 0.6 - c.y) * t, `${seat.id} at ${t}`).toBeLessThan(top);
+        }
+      }
+    }
+});
+
+test("rows deep under a roof see less of the sky than the front", () => {
+  const [front, back] = [seats.find((x) => x.id === "F-2-A5")!, seats.find((x) => x.id === "F-2-U5")!];
+  expect(opening(blr, front)).toBeGreaterThan(opening(blr, back) + 0.15);
+  expect(opening(blr, back)).toBeGreaterThan(0);
+  expect(opening(blr, front)).toBeLessThanOrEqual(1);
+});
+
+test("in football the best seats face the halfway line, not the goals", () => {
+  const ball: Stadium = { ...blr, sport: "football", field: { ...blr.field, turn: 0 } };
+  expect(viewOf(mid(from("H")), ball).score).toBeGreaterThan(viewOf(mid(from("P2")), ball).score);
+});
+
+test("each city has a cricket ground and a football ground", () => {
+  const cities = ["bengaluru", "hyderabad", "chennai", "mumbai", "delhi", "kolkata", "kochi"];
+  expect(Object.keys(STADIUMS).sort()).toEqual(cities.flatMap((c) => [`${c}-cricket`, `${c}-football`]).sort());
+});
+
+test.each(Object.values(STADIUMS))("$id: tiers and roofs leave headroom, and no stand runs into its neighbour", (s) => {
+  for (const t of s.stands) {
+    expect(t.to).toBeGreaterThan(t.from);
+    for (const b of t.banks) {
+      const rows = b.seats.reduce((n, [, k]) => n + k, 0);
+      for (let i = 0; i < rows; i++)
+        for (const at of [t.from + 0.5, (t.from + t.to) / 2, t.to - 0.5]) {
+          const [r, y] = [b.r + i * b.pitch, b.y + i * b.rise];
+          const top = roofAt(s, at, r);
+          if (top !== null) expect(top - y, `${t.code} row ${i} under the roof`).toBeGreaterThan(1.9);
+          for (const o of s.stands) {
+            if (o === t || !within(at, o.from, o.to)) continue;
+            const same = o.banks.some((q) => Math.abs(q.y - b.y) < 2 && Math.abs(q.r - b.r) < 2);
+            expect(same, `${t.code} and ${o.code} are in the same place`).toBe(false);
+            for (const q of o.banks) {
+              const deep = q.seats.reduce((n, [, k]) => n + k, 0);
+              if (q.y > b.y && r > q.r - 0.5 && r < q.r + deep * q.pitch) expect(q.y + Math.max(0, r - q.r) * (q.rise / q.pitch) - y, `${t.code} row ${i} under ${o.code}`).toBeGreaterThan(2);
+            }
+          }
+        }
+    }
+  }
+});
+
+test("seats laid in panels change colour from block to block", () => {
+  const j = buildStadium(STADIUMS["kolkata-cricket"]).filter((x) => x.stand === "J");
+  const of = (block: number) => new Set(j.filter((x) => x.block === block).map((x) => x.colour));
+  expect([...of(1), ...of(2), ...of(3)]).toEqual(["mint", "cream", "mint"]);
+});
+
+test("a stand on the map's east side is in the east, on long grounds too", () => {
+  for (const [id, code] of [["kolkata-football", "C1"], ["kochi-football", "C2"], ["chennai-football", "EL"], ["delhi-football", "E1L"], ["bengaluru-football", "EM"], ["mumbai-football", "L"]]) {
+    const all = buildStadium(STADIUMS[id]).filter((x) => x.stand === code);
+    expect(mid(all).x, `${id} ${code}`).toBeGreaterThan(35);
+  }
 });

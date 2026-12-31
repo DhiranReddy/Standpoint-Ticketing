@@ -1,7 +1,7 @@
 "use client";
 
-import { useRef, useState, type KeyboardEvent } from "react";
-import { blocksIn, place, RAD, type Stadium, type StadiumSeat } from "@/lib/stadium";
+import { useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { blocksIn, place, RAD, type Colour, type Stadium, type StadiumSeat } from "@/lib/stadium";
 
 type Props = {
   stadium: Stadium; seats: StadiumSeat[]; sold: Set<string>; picked: string[];
@@ -9,7 +9,12 @@ type Props = {
   onSeat: (s: StadiumSeat) => void; onNear: (s: StadiumSeat | null) => void;
 };
 
-const FILL = { yellow: "#a87b14", red: "#8b2229", blue: "#2b5c9e" };
+/** Dark enough for white names on top. */
+const FILL: Record<Colour, string> = { yellow: "#94690c", red: "#8b2229", blue: "#2b5c9e", orange: "#a83c17", green: "#1c6b4a", mint: "#2f7a66", cream: "#7d6b3e", grey: "#5d6461", sky: "#2a6fa6", navy: "#26365a" };
+const PITCH = (s: Stadium) => {
+  const [L, W] = (s.field.pitch ?? [105, 68]).map((v) => v / 2);
+  return `M${-W} ${-L}H${W}V${L}H${-W}ZM${-W} 0H${W}M9 0A9 9 0 1 1 9 -0.01`;
+};
 const rowsIn = (seats: StadiumSeat[]) => [...Map.groupBy(seats, (s) => s.row).values()];
 
 /** The ground from above, then one block's rows. */
@@ -27,11 +32,22 @@ function Plan({ stadium: s, seats, onNear }: Props) {
   // Tiers sit on top of each other in life, so the plan pushes the upper ones outwards.
   const levels = s.stands.map((t) => s.stands.filter((o) => o.banks[0].y < t.banks[0].y - 0.5 && o.from < t.to && o.to > t.from).length);
   const deep = 26;
-  const reach = s.field.radius + 4 + deep * (Math.max(...levels) + 1);
+  const reach = s.field.radius + (s.stretch?.by ?? 0) + 4 + deep * (Math.max(...levels) + 1);
+  /** Points round the bowl at one distance out, as an SVG path. */
+  const round = (from: number, to: number, r: number) => {
+    const n = Math.ceil(Math.abs(to - from) / 3);
+    return Array.from({ length: n + 1 }, (_, i) => {
+    const q = place(s, from + ((to - from) * i) / n, r);
+    return `${q.x.toFixed(2)} ${q.z.toFixed(2)}`;
+  }).join(" L");
+  };
+  const names: ReactNode[] = []; // drawn last, so the next block never covers one
   return (
     <svg viewBox={`${-reach} ${-reach} ${reach * 2} ${reach * 2}`} role="group" aria-label="Plan of the ground, north at the top. Choose a block." className="mx-auto h-full max-h-[80dvh] min-h-80 w-full">
-      <circle r={s.field.radius} fill="#2f6b34" />
-      <rect x={-2} y={-11} width={4} height={22} fill="#c8a873" transform={`rotate(${s.field.turn})`} />
+      <path d={`M${round(0, 360, s.field.radius)}Z`} fill="#4c6b38" />
+      {s.sport === "cricket"
+        ? <rect x={-2} y={-11} width={4} height={22} fill="#c8a873" transform={`rotate(${s.field.turn})`} />
+        : <path d={PITCH(s)} fill="none" stroke="#fff" strokeOpacity={0.7} transform={`rotate(${s.field.turn})`} />}
       {s.stands.map((t, i) => {
         const most = Math.max(...s.stands.map((o, k) => (o.from < t.to && o.to > t.from ? levels[k] : 0)));
         // Stands with fewer tiers under and over them fill the same ring.
@@ -44,12 +60,12 @@ function Plan({ stadium: s, seats, onNear }: Props) {
         const word = t.name.replace(" Stand", "");
         // Text runs across, so the room for it depends on which side of the ground it is.
         const room = Math.abs(Math.cos(b0)) * (t.to - t.from) * RAD * r0 + Math.abs(Math.sin(b0)) * high;
-        const middle = place((t.from + t.to) / 2, (r0 + r1) / 2);
+        const middle = place(s, (t.from + t.to) / 2, (r0 + r1) / 2);
+        names.push(<text key={t.code} x={middle.x} y={middle.z} textAnchor="middle" dominantBaseline="middle" fontSize={7.5} fontWeight={600} fill="#fff" className="pointer-events-none">{word.length * 4.2 < room ? word : t.code}</text>);
         return (
           <g key={t.code}>
             {Array.from({ length: n }, (_, b) => {
               const [from, to] = [t.from + wide * b + 0.35, t.from + wide * (b + 1) - 0.35];
-              const p = [place(from, r0), place(from, r1), place(to, r1), place(to, r0)].map((q) => `${q.x} ${q.z}`);
               const go = () => {
                 const inside = seats.filter((x) => x.stand === t.code && x.block === b + 1);
                 onNear(inside[Math.floor(inside.length / 2)]);
@@ -57,16 +73,16 @@ function Plan({ stadium: s, seats, onNear }: Props) {
               return (
                 <path
                   key={b} role="button" tabIndex={0} aria-label={`${t.name}, block ${b + 1}, ${t.price} rupees`}
-                  d={`M${p[0]} L${p[1]} A${r1} ${r1} 0 0 1 ${p[2]} L${p[3]} A${r0} ${r0} 0 0 0 ${p[0]}Z`}
-                  fill={FILL[t.banks[0].seats[0][0]]} className="cursor-pointer outline-none hover:brightness-125 focus-visible:stroke-white focus-visible:[stroke-width:1.5]"
+                  d={`M${round(from, to, r1)} L${round(to, from, r0)}Z`}
+                  fill={FILL[t.panels?.[b % t.panels.length] ?? t.banks[0].seats.at(-1)![0]]} className="cursor-pointer outline-none hover:brightness-125 focus-visible:stroke-white focus-visible:[stroke-width:1.5]"
                   onClick={go} onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), go())}
                 />
               );
             })}
-            <text x={middle.x} y={middle.z} textAnchor="middle" dominantBaseline="middle" fontSize={7.5} fontWeight={600} fill="#fff" className="pointer-events-none">{word.length * 4.2 < room ? word : t.code}</text>
           </g>
         );
       })}
+      {names}
       <text y={-s.field.radius + 10} textAnchor="middle" fontSize={7} fill="#e9efe2">North</text>
     </svg>
   );

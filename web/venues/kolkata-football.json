@@ -1,0 +1,37 @@
+{
+ "id": "kolkata-football",
+ "name": "Bidhan Ground",
+ "sport": "football",
+ "seatWidth": 0.5,
+ "aisle": 1.2,
+ "blockWidth": 15,
+ "place": {"lat": 22.56904, "lon": 88.40902},
+ "stretch": {"along": 4, "by": 36},
+ "field": {"radius": 52, "rope": 0, "turn": 4, "pitch": [105, 68], "track": [84.39, 36.5]},
+ "wall": {"radius": 118},
+ "steel": "#c9c6bd",
+ "mast": "#c5c9ca",
+ "top": 41,
+ "stands": [
+  {"code": "A1L", "name": "A1 Left", "from": 275.13, "to": 320.67, "price": 700, "banks": [{"r": 56, "y": 1.4, "pitch": 0.85, "rise": 0.3, "seats": [["blue", 20]]}]},
+  {"code": "A1R", "name": "A1 Right", "from": 227.33, "to": 274.0, "price": 700, "banks": [{"r": 56, "y": 1.4, "pitch": 0.85, "rise": 0.3, "seats": [["blue", 20]]}]},
+  {"code": "A2L", "name": "A2 Left", "from": 295.12, "to": 320.67, "price": 500, "banks": [{"r": 74, "y": 9.4, "pitch": 0.86, "rise": 0.38, "seats": [["blue", 19]]}]},
+  {"code": "AV", "name": "A2 Pavilion", "from": 255.36, "to": 293.87, "price": 2500, "banks": [{"r": 74, "y": 9.4, "pitch": 0.86, "rise": 0.38, "seats": [["red", 19]]}]},
+  {"code": "A2R", "name": "A2 Right", "from": 227.33, "to": 254.13, "price": 500, "banks": [{"r": 74, "y": 9.4, "pitch": 0.86, "rise": 0.38, "seats": [["blue", 19]]}]},
+  {"code": "A3", "name": "A3 West", "from": 227.33, "to": 320.67, "price": 500, "banks": [{"r": 91.5, "y": 19, "pitch": 0.88, "rise": 0.48, "seats": [["blue", 19]]}]},
+  {"code": "B1", "name": "B1 North", "from": 322.5, "to": 405.5, "price": 200, "banks": [{"r": 56, "y": 1.4, "pitch": 0.85, "rise": 0.3, "seats": [["blue", 20]]}]},
+  {"code": "B2", "name": "B2 North", "from": 322.5, "to": 405.5, "price": 250, "banks": [{"r": 74, "y": 9.4, "pitch": 0.86, "rise": 0.38, "seats": [["blue", 19]]}]},
+  {"code": "B3", "name": "B3 North", "from": 322.5, "to": 405.5, "price": 100, "banks": [{"r": 91.5, "y": 19, "pitch": 0.88, "rise": 0.48, "seats": [["blue", 19]]}]},
+  {"code": "C1", "name": "C1 East", "from": 47.33, "to": 140.67, "price": 300, "banks": [{"r": 56, "y": 1.4, "pitch": 0.85, "rise": 0.3, "seats": [["blue", 20]]}]},
+  {"code": "C2", "name": "C2 East", "from": 47.33, "to": 140.67, "price": 350, "banks": [{"r": 74, "y": 9.4, "pitch": 0.86, "rise": 0.38, "seats": [["blue", 19]]}]},
+  {"code": "C3", "name": "C3 East", "from": 47.33, "to": 140.67, "price": 200, "banks": [{"r": 91.5, "y": 19, "pitch": 0.88, "rise": 0.48, "seats": [["blue", 19]]}]},
+  {"code": "D1", "name": "D1 South", "from": 142.5, "to": 225.5, "price": 200, "banks": [{"r": 56, "y": 1.4, "pitch": 0.85, "rise": 0.3, "seats": [["blue", 20]]}]},
+  {"code": "D2", "name": "D2 South", "from": 142.5, "to": 225.5, "price": 250, "banks": [{"r": 74, "y": 9.4, "pitch": 0.86, "rise": 0.38, "seats": [["blue", 19]]}]},
+  {"code": "D3", "name": "D3 South", "from": 142.5, "to": 225.5, "price": 100, "banks": [{"r": 91.5, "y": 19, "pitch": 0.88, "rise": 0.48, "seats": [["blue", 19]]}]}
+ ],
+ "roofs": [
+  {"from": 4, "to": 364, "look": "concrete", "tint": "#cfcac0", "line": [[86, 37], [100, 37.4], [116, 32.5]]}
+ ],
+ "masts": [],
+ "seats": 67519
+}

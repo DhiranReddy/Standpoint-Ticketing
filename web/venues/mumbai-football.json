@@ -1,0 +1,30 @@
+{
+ "id": "mumbai-football",
+ "name": "Seaface Ground",
+ "sport": "football",
+ "seatWidth": 0.5,
+ "aisle": 1.2,
+ "blockWidth": 15,
+ "place": {"lat": 19.1291, "lon": 72.83545},
+ "stretch": {"along": 150, "by": 32},
+ "field": {"radius": 43, "rope": 0, "turn": -30, "pitch": [105, 68]},
+ "wall": {"radius": 64},
+ "steel": "#3f5f92",
+ "mast": "#c4c8ca",
+ "stands": [
+  {"code": "N", "name": "Lounge North", "from": 2.52, "to": 32.86, "price": 999, "banks": [{"r": 46.5, "y": 1.3, "pitch": 0.85, "rise": 0.36, "seats": [["grey", 5], ["blue", 6]]}]},
+  {"code": "L", "name": "Lounge South", "from": 33.94, "to": 61.64, "price": 999, "banks": [{"r": 46.5, "y": 1.3, "pitch": 0.85, "rise": 0.36, "seats": [["grey", 5], ["blue", 6]]}]},
+  {"code": "E", "name": "East Stand", "from": 62.46, "to": 92.14, "price": 499, "banks": [{"r": 46.5, "y": 1.3, "pitch": 0.85, "rise": 0.36, "seats": [["grey", 5], ["blue", 6]]}]},
+  {"code": "SE", "name": "South-East Stand", "from": 93.1, "to": 123.88, "price": 299, "banks": [{"r": 46.5, "y": 1.3, "pitch": 0.85, "rise": 0.36, "seats": [["grey", 5], ["blue", 6]]}]},
+  {"code": "S1", "name": "South Stand 1", "from": 124.95, "to": 150.0, "price": 149, "banks": [{"r": 46.5, "y": 1.3, "pitch": 0.85, "rise": 0.36, "seats": [["grey", 5], ["blue", 6]]}]},
+  {"code": "S2", "name": "South Stand 2", "from": 151.1, "to": 178.26, "price": 149, "banks": [{"r": 46.5, "y": 1.3, "pitch": 0.85, "rise": 0.36, "seats": [["grey", 5], ["blue", 6]]}]},
+  {"code": "SW", "name": "South-West Stand", "from": 179.33, "to": 207.86, "price": 299, "banks": [{"r": 46.5, "y": 1.3, "pitch": 0.85, "rise": 0.36, "seats": [["grey", 5], ["blue", 6]]}]},
+  {"code": "W1", "name": "West Stand 1", "from": 208.81, "to": 240.0, "price": 499, "banks": [{"r": 46.5, "y": 1.3, "pitch": 0.85, "rise": 0.36, "seats": [["grey", 5], ["blue", 6]]}]},
+  {"code": "W2", "name": "West Stand 2", "from": 240.82, "to": 273.1, "price": 499, "banks": [{"r": 46.5, "y": 1.3, "pitch": 0.85, "rise": 0.36, "seats": [["grey", 5], ["blue", 6]]}]}
+ ],
+ "roofs": [
+  {"from": 2.52, "to": 273.1, "look": "pale", "tint": "#8f8a82", "line": [[48, 11], [55, 10.6], [62, 9]]}
+ ],
+ "masts": [[74, -42, 40], [70, 68, 40], [-12, 100, 40], [-66, -4, 40]],
+ "seats": 6490
+}

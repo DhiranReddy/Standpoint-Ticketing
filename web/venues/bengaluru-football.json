@@ -1,0 +1,39 @@
+{
+ "id": "bengaluru-football",
+ "name": "Ulsoor Arena",
+ "sport": "football",
+ "seatWidth": 0.5,
+ "aisle": 1.2,
+ "blockWidth": 15,
+ "place": {"lat": 12.96966, "lon": 77.59348},
+ "stretch": {"along": 170, "by": 37},
+ "field": {"radius": 48, "rope": 0, "turn": -10, "pitch": [105, 68], "track": [84.39, 36.5]},
+ "wall": {"radius": 87},
+ "steel": "#cfd3d2",
+ "mast": "#c9cdd0",
+ "stands": [
+  {"code": "NL", "name": "North Lower", "from": 304.15, "to": 397.71, "price": 499, "banks": [{"r": 51, "y": 1.2, "pitch": 0.85, "rise": 0.3, "seats": [["orange", 17]]}]},
+  {"code": "NU", "name": "North Upper", "from": 304.15, "to": 397.71, "price": 299, "banks": [{"r": 68, "y": 8.2, "pitch": 0.85, "rise": 0.44, "seats": [["blue", 15]]}]},
+  {"code": "EB", "name": "East Lower B", "from": 39.56, "to": 73.12, "price": 699, "banks": [{"r": 51, "y": 1.2, "pitch": 0.85, "rise": 0.3, "seats": [["orange", 17]]}]},
+  {"code": "EM", "name": "East Lower Centre", "from": 74.11, "to": 87.88, "price": 899, "banks": [{"r": 51, "y": 1.2, "pitch": 0.85, "rise": 0.3, "seats": [["orange", 17]]}]},
+  {"code": "EA", "name": "East Lower A", "from": 88.88, "to": 132.74, "price": 699, "banks": [{"r": 51, "y": 1.2, "pitch": 0.85, "rise": 0.3, "seats": [["orange", 17]]}]},
+  {"code": "EU1", "name": "East Upper North", "from": 39.56, "to": 73.12, "price": 449, "banks": [{"r": 68, "y": 8.2, "pitch": 0.85, "rise": 0.44, "seats": [["blue", 15]]}]},
+  {"code": "EU2", "name": "East Upper South", "from": 88.88, "to": 132.74, "price": 449, "banks": [{"r": 68, "y": 8.2, "pitch": 0.85, "rise": 0.44, "seats": [["blue", 15]]}]},
+  {"code": "SC", "name": "South-East Corner", "from": 134.68, "to": 152.63, "price": 349, "banks": [{"r": 51, "y": 1.2, "pitch": 0.85, "rise": 0.3, "seats": [["orange", 16]]}]},
+  {"code": "SS", "name": "South Terrace", "from": 153.65, "to": 180.24, "price": 299, "banks": [{"r": 51, "y": 1.2, "pitch": 0.85, "rise": 0.3, "seats": [["orange", 16]]}]},
+  {"code": "SV", "name": "South-West Corner", "from": 181.26, "to": 198.42, "price": 349, "banks": [{"r": 51, "y": 1.2, "pitch": 0.85, "rise": 0.3, "seats": [["orange", 16]]}]},
+  {"code": "WP", "name": "West Platinum", "from": 271.91, "to": 302.29, "price": 1500, "banks": [{"r": 51, "y": 1.2, "pitch": 0.85, "rise": 0.3, "seats": [["orange", 14]]}]},
+  {"code": "WV", "name": "West Pavilion", "from": 246.02, "to": 270.9, "price": 4000, "banks": [{"r": 51, "y": 1.2, "pitch": 0.85, "rise": 0.3, "seats": [["orange", 14]]}]},
+  {"code": "WA", "name": "West Lower A", "from": 221.39, "to": 244.98, "price": 1500, "banks": [{"r": 51, "y": 1.2, "pitch": 0.85, "rise": 0.3, "seats": [["orange", 14]]}]},
+  {"code": "WB", "name": "West Lower B", "from": 200.4, "to": 220.48, "price": 1200, "banks": [{"r": 51, "y": 1.2, "pitch": 0.85, "rise": 0.3, "seats": [["orange", 14]]}]},
+  {"code": "WU", "name": "West Upper", "from": 200.4, "to": 302.29, "price": 599, "banks": [{"r": 68, "y": 8.2, "pitch": 0.85, "rise": 0.44, "seats": [["blue", 15]]}]}
+ ],
+ "roofs": [
+  {"from": 304.15, "to": 397.71, "look": "pale", "tint": "#8f9aa6", "line": [[66, 21], [76, 20.4], [85, 17.6]]},
+  {"from": 39.56, "to": 73.12, "look": "pale", "tint": "#a9bba9", "line": [[66, 21], [76, 20.4], [85, 17.6]]},
+  {"from": 88.88, "to": 132.74, "look": "pale", "tint": "#a9bba9", "line": [[66, 21], [76, 20.4], [85, 17.6]]},
+  {"from": 200.4, "to": 302.29, "look": "pale", "tint": "#a9bba9", "line": [[66, 21], [76, 20.4], [85, 17.6]]}
+ ],
+ "masts": [[66, -92, 50], [86, 66, 50], [-60, 98, 50], [-84, -66, 50]],
+ "seats": 26632
+}
