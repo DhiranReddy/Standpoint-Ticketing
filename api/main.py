@@ -308,11 +308,11 @@ def hold(show_id: int, ask: Ask, db: Db, user: Member):
 @app.get("/api/orders")
 def orders(db: Db, user: Member):
     rows = db.execute(
-        """SELECT o.*, e.title, e.slug AS event, s.starts_at, v.name AS venue, v.local_name AS venue_local, v.area, c.lang
+        """SELECT o.*, e.title, e.slug AS event, s.starts_at, v.name AS venue, v.local_name AS venue_local, v.area, v.model, c.lang
            FROM orders o JOIN shows s ON s.id = o.show_id JOIN venues v ON v.slug = s.venue JOIN cities c ON c.slug = v.city JOIN events e ON e.slug = s.event
            WHERE o.user_id = %s AND o.state IN ('paid', 'refund_due', 'refunded') ORDER BY s.starts_at < now(), abs(extract(epoch FROM s.starts_at - now()))""",
         (user["id"],)).fetchall()
-    return [as_order(o) | {k: o[k] for k in ("title", "event", "starts_at", "venue", "venue_local", "area", "lang")} | {"tickets": ticket_list(db, o["id"])} for o in rows]
+    return [as_order(o) | {k: o[k] for k in ("title", "event", "starts_at", "venue", "venue_local", "area", "lang", "model")} | {"tickets": ticket_list(db, o["id"])} for o in rows]
 
 
 @app.get("/api/orders/{order_id}")

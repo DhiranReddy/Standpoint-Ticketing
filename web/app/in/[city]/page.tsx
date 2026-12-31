@@ -148,7 +148,9 @@ function Match({ match }: { match: Listed }) {
         <p className="text-lg font-semibold">{longDay(s.starts_at)}, {clock(s.starts_at)}</p>
         <p className="text-neutral-300">{name}, {area}</p>
         <p className="mt-3">From {rupees(s.price_from)}</p>
-        {s.on_sale_at && <p>Seats go on sale {shortDay(s.on_sale_at)}, {clock(s.on_sale_at)}</p>}
+        {s.on_sale_at ? <p>Seats go on sale {shortDay(s.on_sale_at)}, {clock(s.on_sale_at)}</p> : (
+          <Link href={`/show/${s.id}`} className="mt-3 inline-flex min-h-11 items-center bg-blank px-4 text-lg font-bold text-ink outline-offset-2 hover:bg-gold focus-visible:outline-2 focus-visible:outline-white">Choose seats</Link>
+        )}
       </div>
     </article>
   );

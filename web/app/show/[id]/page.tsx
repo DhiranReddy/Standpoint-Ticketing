@@ -4,6 +4,7 @@ import SeatPicker from "@/components/seat-picker";
 import { getSeats, getShow } from "@/lib/api";
 import { clock, length, longDay, shortDay } from "@/lib/when";
 import { cinema } from "@/venues/cinema";
+import { STADIUMS } from "@/venues/stadiums";
 
 export async function generateMetadata({ params }: PageProps<"/show/[id]">): Promise<Metadata> {
   const s = await getShow((await params).id);
@@ -13,14 +14,16 @@ export async function generateMetadata({ params }: PageProps<"/show/[id]">): Pro
 export default async function ShowPage({ params, searchParams }: PageProps<"/show/[id]">) {
   const s = await getShow((await params).id);
   const back = `/in/${s.city}?kind=${s.kind}`;
-  if (s.started || s.on_sale_at || s.model !== "cinema") {
+  const stadium = s.model ? STADIUMS[s.model] : undefined;
+  const waits = !!s.on_sale_at && new Date(s.on_sale_at) > new Date();
+  if (s.started || waits || (s.model !== "cinema" && !stadium)) {
     return (
       <main className="grid min-h-dvh place-items-center p-6">
         <div className="max-w-md">
           <h1 className="text-4xl font-bold [font-stretch:80%]">{s.started ? "This show has started" : "Seats aren't on sale yet"}</h1>
           <p className="mt-2 text-lg">
             {s.title}, {longDay(s.starts_at)}, {clock(s.starts_at)}.
-            {!s.started && s.on_sale_at ? ` Seats go on sale ${shortDay(s.on_sale_at)}, ${clock(s.on_sale_at)}.` : ""}
+            {!s.started && waits ? ` Seats go on sale ${shortDay(s.on_sale_at!)}, ${clock(s.on_sale_at!)}.` : ""}
           </p>
           <Link href={back} className="mt-4 flex min-h-11 items-center underline underline-offset-4">See what else is on in {s.city_name}</Link>
         </div>
@@ -32,7 +35,7 @@ export default async function ShowPage({ params, searchParams }: PageProps<"/sho
     <SeatPicker
       status={await getSeats(String(s.id))}
       asked={typeof asked === "string" ? asked.split(",") : []}
-      hall={{ ...cinema, name: s.venue }}
+      house={stadium ? { stadium: { ...stadium, name: s.venue }, start: s.starts_at } : { hall: { ...cinema, name: s.venue } }}
       show={{
         id: s.id,
         film: s.title,
@@ -40,7 +43,7 @@ export default async function ShowPage({ params, searchParams }: PageProps<"/sho
         // Through our own address, because the hall can't read colours from another site's pictures.
         stills: s.stills?.map((u) => `/_next/image?url=${encodeURIComponent(u)}&w=1920&q=75`) ?? [`/films/${s.event}-still.webp`],
         trailer: s.trailer,
-        about: [s.language, s.format, s.certificate, s.minutes && length(s.minutes)].filter(Boolean).join(", "),
+        about: [s.language, stadium ? null : s.format, s.certificate, s.minutes && length(s.minutes)].filter(Boolean).join(", "),
         when: `${longDay(s.starts_at)}, ${clock(s.starts_at)}`,
         venueLocal: s.venue_local,
         lang: s.lang,

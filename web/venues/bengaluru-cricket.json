@@ -1,0 +1,710 @@
+{
+ "id": "bengaluru-cricket",
+ "sport": "cricket",
+ "name": "Garden City Oval",
+ "place": {
+  "lat": 12.978847,
+  "lon": 77.599566
+ },
+ "seatWidth": 0.5,
+ "aisle": 1.2,
+ "blockWidth": 15,
+ "field": {
+  "radius": 69.5,
+  "rope": 64,
+  "turn": -7.5
+ },
+ "wall": {
+  "radius": 106
+ },
+ "stands": [
+  {
+   "code": "C",
+   "name": "C Stand",
+   "from": 2,
+   "to": 21,
+   "price": 800,
+   "banks": [
+    {
+     "r": 72.5,
+     "y": 1.3,
+     "pitch": 0.8,
+     "rise": 0.27,
+     "seats": [
+      [
+       "yellow",
+       14
+      ],
+      [
+       "red",
+       7
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "code": "E",
+   "name": "E Stand",
+   "from": 21,
+   "to": 45,
+   "price": 800,
+   "banks": [
+    {
+     "r": 72.5,
+     "y": 1.3,
+     "pitch": 0.8,
+     "rise": 0.27,
+     "seats": [
+      [
+       "yellow",
+       14
+      ],
+      [
+       "red",
+       7
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "code": "F",
+   "name": "F Stand",
+   "from": 45,
+   "to": 106,
+   "price": 900,
+   "banks": [
+    {
+     "r": 72.5,
+     "y": 1.3,
+     "pitch": 0.8,
+     "rise": 0.27,
+     "seats": [
+      [
+       "yellow",
+       14
+      ],
+      [
+       "red",
+       7
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "code": "M4",
+   "name": "M4 Stand",
+   "from": 106,
+   "to": 141,
+   "price": 900,
+   "banks": [
+    {
+     "r": 72.5,
+     "y": 1.3,
+     "pitch": 0.8,
+     "rise": 0.27,
+     "seats": [
+      [
+       "yellow",
+       14
+      ],
+      [
+       "red",
+       7
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "code": "M1",
+   "name": "M1 Stand",
+   "from": 141,
+   "to": 161,
+   "price": 1000,
+   "banks": [
+    {
+     "r": 72.5,
+     "y": 1.3,
+     "pitch": 0.8,
+     "rise": 0.27,
+     "seats": [
+      [
+       "yellow",
+       13
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "code": "P1",
+   "name": "P1 Stand",
+   "from": 162,
+   "to": 207,
+   "price": 3000,
+   "banks": [
+    {
+     "r": 72.5,
+     "y": 1.3,
+     "pitch": 0.8,
+     "rise": 0.25,
+     "seats": [
+      [
+       "yellow",
+       10
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "code": "P2",
+   "name": "P2 Stand",
+   "from": 162,
+   "to": 207,
+   "price": 5000,
+   "banks": [
+    {
+     "r": 77.5,
+     "y": 5.6,
+     "pitch": 0.95,
+     "rise": 0.3,
+     "seats": [
+      [
+       "blue",
+       8
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "code": "PT",
+   "name": "P Terrace",
+   "from": 162,
+   "to": 207,
+   "price": 3500,
+   "banks": [
+    {
+     "r": 81.5,
+     "y": 10.4,
+     "pitch": 0.9,
+     "rise": 0.38,
+     "seats": [
+      [
+       "red",
+       7
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "code": "PC",
+   "name": "P Corporate",
+   "from": 162,
+   "to": 207,
+   "price": 4500,
+   "banks": [
+    {
+     "r": 90,
+     "y": 13.6,
+     "pitch": 0.95,
+     "rise": 0.3,
+     "seats": [
+      [
+       "red",
+       3
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "code": "P1A",
+   "name": "P1 Annexe",
+   "from": 207,
+   "to": 230,
+   "price": 1500,
+   "banks": [
+    {
+     "r": 72.5,
+     "y": 1.3,
+     "pitch": 0.8,
+     "rise": 0.27,
+     "seats": [
+      [
+       "yellow",
+       14
+      ],
+      [
+       "red",
+       7
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "code": "P4",
+   "name": "P4 Stand",
+   "from": 230,
+   "to": 243,
+   "price": 2000,
+   "banks": [
+    {
+     "r": 72.5,
+     "y": 1.3,
+     "pitch": 0.8,
+     "rise": 0.27,
+     "seats": [
+      [
+       "yellow",
+       14
+      ],
+      [
+       "red",
+       7
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "code": "D",
+   "name": "D Corporate",
+   "from": 243,
+   "to": 311.5,
+   "price": 900,
+   "banks": [
+    {
+     "r": 72.5,
+     "y": 1.3,
+     "pitch": 0.8,
+     "rise": 0.27,
+     "seats": [
+      [
+       "yellow",
+       14
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "code": "EX",
+   "name": "E Executive Lounge",
+   "from": 243,
+   "to": 285,
+   "price": 3000,
+   "banks": [
+    {
+     "r": 85.5,
+     "y": 5.7,
+     "pitch": 0.95,
+     "rise": 0.3,
+     "seats": [
+      [
+       "red",
+       4
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "code": "DL",
+   "name": "D Loft",
+   "from": 285,
+   "to": 311.5,
+   "price": 1800,
+   "banks": [
+    {
+     "r": 85.5,
+     "y": 5.7,
+     "pitch": 0.95,
+     "rise": 0.3,
+     "seats": [
+      [
+       "red",
+       4
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "code": "B",
+   "name": "B Stand",
+   "from": 311.5,
+   "to": 335.5,
+   "price": 700,
+   "banks": [
+    {
+     "r": 72.5,
+     "y": 1.3,
+     "pitch": 0.8,
+     "rise": 0.27,
+     "seats": [
+      [
+       "yellow",
+       14
+      ],
+      [
+       "red",
+       7
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "code": "N",
+   "name": "Platinum Lounge",
+   "from": 335.5,
+   "to": 358,
+   "price": 1800,
+   "banks": [
+    {
+     "r": 72.5,
+     "y": 1.3,
+     "pitch": 0.8,
+     "rise": 0.27,
+     "seats": [
+      [
+       "blue",
+       14
+      ]
+     ]
+    },
+    {
+     "r": 87.2,
+     "y": 7.2,
+     "pitch": 0.85,
+     "rise": 0.4,
+     "seats": [
+      [
+       "blue",
+       16
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "code": "GT",
+   "name": "Grand Terrace",
+   "from": 2,
+   "to": 45,
+   "price": 2500,
+   "banks": [
+    {
+     "r": 87,
+     "y": 9.6,
+     "pitch": 0.85,
+     "rise": 0.42,
+     "seats": [
+      [
+       "red",
+       8
+      ]
+     ]
+    },
+    {
+     "r": 94.9,
+     "y": 13.26,
+     "pitch": 0.85,
+     "rise": 0.42,
+     "seats": [
+      [
+       "red",
+       9
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "code": "H",
+   "name": "H Upper",
+   "from": 45,
+   "to": 106,
+   "price": 750,
+   "banks": [
+    {
+     "r": 87,
+     "y": 9.6,
+     "pitch": 0.85,
+     "rise": 0.42,
+     "seats": [
+      [
+       "blue",
+       5
+      ]
+     ]
+    },
+    {
+     "r": 92.35,
+     "y": 12.0,
+     "pitch": 0.85,
+     "rise": 0.42,
+     "seats": [
+      [
+       "blue",
+       12
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "code": "M3",
+   "name": "M3 Stand",
+   "from": 106,
+   "to": 141,
+   "price": 900,
+   "banks": [
+    {
+     "r": 87,
+     "y": 9.6,
+     "pitch": 0.85,
+     "rise": 0.42,
+     "seats": [
+      [
+       "blue",
+       5
+      ]
+     ]
+    },
+    {
+     "r": 92.35,
+     "y": 12.0,
+     "pitch": 0.85,
+     "rise": 0.42,
+     "seats": [
+      [
+       "blue",
+       12
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "code": "M2",
+   "name": "M2 Stand",
+   "from": 141,
+   "to": 161,
+   "price": 1000,
+   "banks": [
+    {
+     "r": 85.5,
+     "y": 8.6,
+     "pitch": 0.85,
+     "rise": 0.42,
+     "seats": [
+      [
+       "blue",
+       14
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "code": "P31",
+   "name": "P3 Block 1",
+   "from": 207,
+   "to": 243,
+   "price": 1200,
+   "banks": [
+    {
+     "r": 87,
+     "y": 9.6,
+     "pitch": 0.85,
+     "rise": 0.42,
+     "seats": [
+      [
+       "blue",
+       8
+      ]
+     ]
+    },
+    {
+     "r": 94.9,
+     "y": 13.26,
+     "pitch": 0.85,
+     "rise": 0.42,
+     "seats": [
+      [
+       "blue",
+       10
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "code": "P32",
+   "name": "P3 Block 2",
+   "from": 243,
+   "to": 285,
+   "price": 1200,
+   "banks": [
+    {
+     "r": 87,
+     "y": 9.6,
+     "pitch": 0.85,
+     "rise": 0.42,
+     "seats": [
+      [
+       "blue",
+       8
+      ]
+     ]
+    },
+    {
+     "r": 94.9,
+     "y": 13.26,
+     "pitch": 0.85,
+     "rise": 0.42,
+     "seats": [
+      [
+       "blue",
+       10
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "code": "A",
+   "name": "A Stand",
+   "from": 285,
+   "to": 335.5,
+   "price": 500,
+   "banks": [
+    {
+     "r": 87,
+     "y": 9.6,
+     "pitch": 0.85,
+     "rise": 0.42,
+     "seats": [
+      [
+       "blue",
+       8
+      ]
+     ]
+    },
+    {
+     "r": 94.9,
+     "y": 13.26,
+     "pitch": 0.85,
+     "rise": 0.42,
+     "seats": [
+      [
+       "blue",
+       10
+      ]
+     ]
+    }
+   ]
+  }
+ ],
+ "roofs": [
+  {
+   "from": 207,
+   "to": 381,
+   "look": "pale",
+   "line": [
+    [
+     73,
+     20.6
+    ],
+    [
+     88,
+     19.6
+    ],
+    [
+     106,
+     18.2
+    ]
+   ]
+  },
+  {
+   "from": 21,
+   "to": 141,
+   "look": "solar",
+   "line": [
+    [
+     77,
+     20.4
+    ],
+    [
+     88,
+     19.6
+    ],
+    [
+     106,
+     18.2
+    ]
+   ]
+  },
+  {
+   "from": 141,
+   "to": 161,
+   "look": "pale",
+   "line": [
+    [
+     84,
+     17.2
+    ],
+    [
+     106,
+     16.4
+    ]
+   ]
+  },
+  {
+   "from": 161,
+   "to": 207,
+   "look": "concrete",
+   "line": [
+    [
+     73,
+     17.6
+    ],
+    [
+     105,
+     17.6
+    ]
+   ]
+  }
+ ],
+ "masts": [
+  [
+   -73.8,
+   91.4,
+   46
+  ],
+  [
+   73.7,
+   99.8,
+   46
+  ],
+  [
+   88.7,
+   -78.8,
+   46
+  ],
+  [
+   -80.8,
+   -77.2,
+   46
+  ]
+ ],
+ "seats": 34407
+}

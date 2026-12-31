@@ -4,7 +4,7 @@
 
 **Goal:** a seat-booking platform for Indian venues where you see the view from any seat in 3D, then buy it in a sale that never sells one seat twice.
 
-**Status:** weeks 1 and 2 of 6 are done. The goals, limits and booking rules are in [docs/design.md](docs/design.md).
+**Status:** weeks 1 and 2 of 6 are done, and week 3 has its first stadium. The goals, limits and booking rules are in [docs/design.md](docs/design.md).
 
 ## Week 1: cinema in 3D (done)
 
@@ -44,7 +44,7 @@ Details: [docs/plan-week-1-cinema.md](docs/plan-week-1-cinema.md)
 
 ## Still to improve
 
-- [ ] Matches can't be opened until their stadiums are built (weeks 3 and 5), so they show an on-sale date
+- [ ] Matches outside Bengaluru cricket can't be opened until their stadiums are built, so they show an on-sale date
 - [ ] Every cinema uses the same hall model
 - [ ] Forgotten passwords: needs an email service, so it waits for launch
 
@@ -67,10 +67,14 @@ Details: [docs/plan-week-1-cinema.md](docs/plan-week-1-cinema.md)
 
 ## Week 3: cricket stadium
 
-- [ ] Oval bowl shape in the venue engine, 20,000+ seats
+- [x] Oval bowl shape in the venue engine, 20,000+ seats
+- [x] Bengaluru, 34,407 seats, laid out from public maps, plans and photos
+- [ ] Hyderabad, Chennai, Mumbai, Delhi, Kolkata and Kochi, where there is enough to go on
 - [ ] Stay above 30 frames per second on a mid-range Android phone
-- [ ] Distance to the pitch, and shade at match time from sun position and roof
-- [ ] Stand, then block, then seat navigation
+- [x] Distance to the pitch, and shade at match time from sun position and roof
+- [x] Stand, then block, then seat navigation
+
+Sources and estimates for each ground: [docs/plan-week-3-cricket.md](docs/plan-week-3-cricket.md)
 
 ## Week 4: the rush
 

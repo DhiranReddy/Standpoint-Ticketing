@@ -20,7 +20,7 @@ export type Show = {
 export type Order = { id: string; seats: string[]; amount: number; state: "held" | "expired" | "released" | "paid" | "refund_due" | "refunded"; expires_in: number };
 export type SeatStatus = { taken: string[]; order: Order | null };
 export type Bought = Order & {
-  title: string; event: string; starts_at: string; venue: string; venue_local: string | null; area: string; lang: string;
+  title: string; event: string; starts_at: string; venue: string; venue_local: string | null; area: string; lang: string; model: string | null;
   tickets: { seat: string; token: string; used_at: string | null }[];
 };
 export type AtDoor = { seat: string; used_at: string | null; name: string; title: string; starts_at: string; venue: string };

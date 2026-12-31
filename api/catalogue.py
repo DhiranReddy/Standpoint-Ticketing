@@ -1,6 +1,8 @@
 """The fictional listings: cities, venues, films, matches, and a rolling week of shows."""
 import json
+import math
 from datetime import date, datetime, time, timedelta
+from itertools import chain
 from pathlib import Path
 from random import Random
 from zoneinfo import ZoneInfo
@@ -109,6 +111,27 @@ HALLS = next(p for p in (Path(__file__).with_name("venues"), Path(__file__).pare
 
 
 
+# Grounds with a 3D model. The file is named after the city and the sport.
+STADIUMS = {p.stem: json.loads(p.read_text()) for p in sorted(HALLS.glob("*-*.json"))}
+
+
+def stadium_seats(model: str):
+    """The same seat names as buildStadium in web/lib/stadium.ts. Only + - * / on both sides, so the sums agree to the last bit."""
+    s = STADIUMS[model]
+    for stand in s["stands"]:
+        blocks = max(1, math.floor((stand["to"] - stand["from"]) * math.pi / 180 * stand["banks"][0]["r"] / s["blockWidth"] + 0.5))
+        wide = (stand["to"] - stand["from"]) / blocks
+        for b in range(blocks):
+            row = 0
+            for bank in stand["banks"]:
+                for i in range(sum(n for _, n in bank["seats"])):
+                    count = math.floor((wide * math.pi / 180 * (bank["r"] + i * bank["pitch"]) - s["aisle"]) / s["seatWidth"] + 1e-9)
+                    letter = ("" if row < 26 else "A") + chr(65 + row % 26)
+                    for n in range(1, count + 1):
+                        yield model, f"{stand['code']}-{b + 1}-{letter}{n}", stand["name"], stand["price"]
+                    row += 1
+
+
 def hall_seats(model: str):
     """The same seat names as buildSeats in web/lib/venue.ts."""
     for s in json.loads((HALLS / f"{model}.json").read_text())["sections"]:
@@ -121,11 +144,19 @@ def seed(db):
     """Safe to run again: existing rows are left alone."""
     cur = db.cursor()
     cur.executemany("INSERT INTO cities VALUES (%s, %s, %s, %s, %s) ON CONFLICT DO NOTHING", [(*c, i) for i, c in enumerate(CITIES)])
-    cur.executemany("INSERT INTO venues VALUES (%s, %s, %s, %s, %s, %s, %s) ON CONFLICT DO NOTHING", VENUES)
+    cur.executemany("INSERT INTO venues VALUES (%s, %s, %s, %s, %s, %s, %s) ON CONFLICT (slug) DO UPDATE SET model = excluded.model",
+                    [(*v[:6], v[6] or (f"{v[1]}-{v[5]}" if f"{v[1]}-{v[5]}" in STADIUMS else None)) for v in VENUES])
     cur.executemany(
         "INSERT INTO events (slug, title, local_title, language, certificate, minutes, genre, about, kind) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, 'movie') ON CONFLICT DO NOTHING", FILMS)
     cur.executemany("INSERT INTO events (slug, kind, title, about) VALUES (%s, %s, %s, %s) ON CONFLICT DO NOTHING", [m[:4] for m in MATCHES])
-    cur.executemany("INSERT INTO seats VALUES (%s, %s, %s, %s) ON CONFLICT (model, seat) DO UPDATE SET section = excluded.section, price = excluded.price", list(hall_seats("cinema")))
+    cur.execute("CREATE TEMP TABLE drawn (LIKE seats) ON COMMIT DROP")
+    with cur.copy("COPY drawn FROM STDIN") as copy:
+        for seat in chain(hall_seats("cinema"), *map(stadium_seats, STADIUMS)):
+            copy.write_row(seat)
+    cur.execute("""INSERT INTO seats SELECT * FROM drawn ON CONFLICT (model, seat) DO UPDATE SET section = excluded.section, price = excluded.price
+                   WHERE (seats.section, seats.price) IS DISTINCT FROM (excluded.section, excluded.price)""")
+    # A redrawn ground may have fewer seats. Tickets already sold keep their names.
+    cur.execute("DELETE FROM seats s WHERE NOT EXISTS (SELECT 1 FROM drawn d WHERE d.model = s.model AND d.seat = s.seat)")
 
 
 def add_shows(db, today: date, real: list[tuple[str, str]] = ()):
@@ -169,3 +200,6 @@ def add_shows(db, today: date, real: list[tuple[str, str]] = ()):
                ON CONFLICT DO NOTHING""",
             (slug, venue, datetime.combine(today + timedelta(days=ahead), at, IST), price,
              datetime.combine(today + timedelta(days=max(2, ahead - 5)), time(10, 0), IST), slug))
+    # Seats open as soon as the ground can be drawn, and the listing shows its real cheapest price.
+    cur.execute("""UPDATE shows s SET on_sale_at = NULL, price_from = p.price FROM venues v JOIN (SELECT model, min(price) AS price FROM seats GROUP BY model) p USING (model)
+                   WHERE v.slug = s.venue AND v.kind <> 'cinema' AND (s.on_sale_at, s.price_from) IS DISTINCT FROM (NULL, p.price)""")

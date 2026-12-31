@@ -6,10 +6,18 @@ import TopBar from "@/components/top-bar";
 import { getOrders, getUser, type Bought } from "@/lib/api";
 import { clock, longDay, rupees } from "@/lib/when";
 import { cinema, PAPER } from "@/venues/cinema";
+import { SEAT_PAPER, STADIUMS } from "@/venues/stadiums";
 
 export const metadata: Metadata = { title: "Your tickets" };
 
-const section = (seat: string) => cinema.sections.find((s) => s.rows.includes(seat.replace(/\d+/, "")))!.name;
+/** Cinema seats look like H11. Stadium seats look like C-2-F14: stand, block, seat. */
+function describe(model: string | null, seat: string) {
+  const [code, block, place] = seat.split("-");
+  const stand = model ? STADIUMS[model]?.stands.find((t) => t.code === code) : undefined;
+  if (stand) return { big: place, kind: `${stand.name}, block ${block}`, paper: SEAT_PAPER[stand.banks[0].seats[0][0]] };
+  const kind = cinema.sections.find((s) => s.rows.includes(seat.replace(/\d+/, "")))!.name;
+  return { big: seat, kind, paper: PAPER[kind] };
+}
 
 export default async function Tickets() {
   const user = await getUser();
@@ -40,20 +48,20 @@ export default async function Tickets() {
 }
 
 function Ticket({ order, ticket }: { order: Bought; ticket: Bought["tickets"][number] }) {
-  const kind = section(ticket.seat);
+  const { big, kind, paper } = describe(order.model, ticket.seat);
   return (
     <article className="text-ink">
-      <div className={`stub-bottom px-5 pt-4 pb-3 ${PAPER[kind]}`}>
+      <div className={`stub-bottom px-5 pt-4 pb-3 ${paper}`}>
         <p className="flex items-baseline justify-between gap-3 leading-tight font-semibold">
           <span>{order.venue}</span>
           {order.venue_local && <span lang={order.lang} className="shrink-0">{order.venue_local}</span>}
         </p>
         <div className="mt-4 flex items-end justify-between">
-          <h3 className="text-7xl leading-[0.8] font-extrabold tracking-tight [font-stretch:75%]">{ticket.seat}</h3>
-          <p>{kind}</p>
+          <h3 className="text-7xl leading-[0.8] font-extrabold tracking-tight [font-stretch:75%]">{big}</h3>
+          <p className="text-right leading-tight">{kind}</p>
         </div>
       </div>
-      <div className={`stub-top px-5 pt-5 pb-4 ${PAPER[kind]}`}>
+      <div className={`stub-top px-5 pt-5 pb-4 ${paper}`}>
         <Image unoptimized src={`/api/tickets/${ticket.token}.svg`} alt={`Entry code for seat ${ticket.seat}`} width={248} height={248} className={`w-full ${ticket.used_at ? "opacity-15" : ""}`} />
         <p className="mt-3 text-sm">{ticket.used_at ? `Used ${longDay(ticket.used_at)}, ${clock(ticket.used_at)}` : "Show this at the door. It works once."}</p>
       </div>

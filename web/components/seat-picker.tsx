@@ -4,15 +4,23 @@ import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { buildStadium, shadeFor, viewOf, type Stadium, type StadiumSeat } from "@/lib/stadium";
 import { buildSeats, viewFrom, type Hall, type Seat, type View } from "@/lib/venue";
 import type { SeatStatus } from "@/lib/api";
 import { openCheckout } from "@/lib/checkout";
 import { PAPER } from "@/venues/cinema";
+import { SEAT_PAPER } from "@/venues/stadiums";
 import SeatMap from "./seat-map";
+import StadiumMap from "./stadium-map";
 
 const Hall3D = dynamic(() => import("./hall-3d"), {
   ssr: false,
   loading: () => <p className="grid h-full place-items-center text-neutral-300">Opening the hall…</p>,
+});
+
+const Stadium3D = dynamic(() => import("./stadium-3d"), {
+  ssr: false,
+  loading: () => <p className="grid h-full place-items-center text-neutral-300">Opening the ground…</p>,
 });
 
 export type Show = {
@@ -50,6 +58,47 @@ function verdict(v: View): string {
   return "The picture fills your view without any strain.";
 }
 
+/** What differs between a cinema and a ground: the seats, and what to say about them. */
+export type House = { hall: Hall; stadium?: never } | { hall?: never; stadium: Stadium; start: string };
+
+function useHouse(house: House) {
+  return useMemo(() => {
+    if (house.hall) {
+      const { hall } = house;
+      return {
+        name: hall.name, seats: buildSeats(hall), word: "hall",
+        paper: (s: Seat) => PAPER[s.section],
+        score: (s: Seat) => viewFrom(s, hall).score,
+        title: (s: Seat) => s.id,
+        where: (s: Seat) => s.section,
+        verdict: (s: Seat) => verdict(viewFrom(s, hall)),
+        more: (s: Seat) => {
+          const v = viewFrom(s, hall);
+          return `${Math.round(v.distance)} metres from the screen, which fills ${Math.round(v.screenAngle)}° of your view.`;
+        },
+      };
+    }
+    const { stadium } = house;
+    const start = new Date(house.start);
+    return {
+      name: stadium.name, seats: buildStadium(stadium) as Seat[], word: "ground",
+      paper: (s: Seat) => SEAT_PAPER[(s as StadiumSeat).colour],
+      score: (s: Seat) => viewOf(s as StadiumSeat, stadium).score,
+      title: (s: Seat) => `${s.row}${s.number}`,
+      where: (s: Seat) => `${s.section}, block ${(s as StadiumSeat).block}`,
+      verdict: (s: Seat) => {
+        const v = viewOf(s as StadiumSeat, stadium);
+        const side = v.side < 25 ? "Behind the bowler's arm" : v.side > 65 ? "Square of the wicket" : "At an angle to the pitch";
+        return `${side}${v.column ? ", with a column partly in the way" : ""}. ${shadeFor(s as StadiumSeat, stadium, start)}`;
+      },
+      more: (s: Seat) => {
+        const v = viewOf(s as StadiumSeat, stadium);
+        return `${Math.round(v.distance)} metres from the middle of the pitch, ${Math.round(v.height)} metres up.`;
+      },
+    };
+  }, [house]);
+}
+
 const problem = async (r: Response) => {
   const body = await r.json().catch(() => null);
   return typeof body?.detail === "string" ? body.detail : "The ticket office isn't answering. Try again in a minute.";
@@ -74,20 +123,23 @@ function Countdown({ seconds, onEnd }: { seconds: number; onEnd: () => void }) {
   return <span role="timer" className="text-5xl leading-none font-extrabold tabular-nums [font-stretch:75%]">{Math.floor(left / 60)}:{String(left % 60).padStart(2, "0")}</span>;
 }
 
-type Props = { hall: Hall; show: Show; status: SeatStatus; /** Seats chosen before signing in. */ asked: string[] };
+type Props = { house: House; show: Show; status: SeatStatus; /** Seats chosen before signing in. */ asked: string[] };
 
-export default function SeatPicker({ hall, show, status: opening, asked }: Props) {
+export default function SeatPicker({ house, show, status: opening, asked }: Props) {
   const router = useRouter();
-  const seats = useMemo(() => buildSeats(hall), [hall]);
+  const about = useHouse(house);
+  const { seats } = about;
+  const byId = useMemo(() => new Map(seats.map((s) => [s.id, s])), [seats]);
   const [status, setStatus] = useState(opening);
   const order = status.order;
   const gone = status.taken.join();
   const sold = useMemo(() => new Set(gone.split(",")), [gone]);
   const can3D = useSyncExternalStore(never, hasWebGL, () => true);
+  const start = useMemo(() => (house.stadium ? new Date(house.start) : null), [house]);
   const [wantMap, setWantMap] = useState(false);
-  const [seated, setSeated] = useState<Seat | null>(() => seats.find((s) => s.id === asked[0]) ?? null);
+  const [seated, setSeated] = useState<Seat | null>(() => byId.get(asked[0]) ?? null);
   const [near, setNear] = useState<Seat | null>(null);
-  const [choice, setChoice] = useState<string[]>(() => opening.order?.seats ?? [...new Set(asked)].filter((id) => seats.some((s) => s.id === id)).slice(0, MAX_SEATS));
+  const [choice, setChoice] = useState<string[]>(() => opening.order?.seats ?? [...new Set(asked)].filter((id) => byId.has(id)).slice(0, MAX_SEATS));
   const picked = useMemo(() => order?.seats ?? choice.filter((id) => !sold.has(id)), [order, choice, sold]);
   const beaten = order ? [] : choice.filter((id) => sold.has(id));
   const [busy, setBusy] = useState(false);
@@ -187,17 +239,22 @@ export default function SeatPicker({ hall, show, status: opening, asked }: Props
     return () => window.removeEventListener("resize", measure);
   }, []);
 
-  const mine = picked.map((id) => seats.find((s) => s.id === id)!);
+  const mine = picked.map((id) => byId.get(id)!);
   const total = mine.reduce((sum, s) => sum + s.price, 0);
-  const view = seated && viewFrom(seated, hall);
+  const { hall, stadium } = house;
   const isMine = !!seated && picked.includes(seated.id);
   const isTaken = !!seated && sold.has(seated.id);
   const full = picked.length === MAX_SEATS;
   const toggle = (id: string) =>
     setChoice(picked.includes(id) ? picked.filter((x) => x !== id) : picked.length < MAX_SEATS ? [...picked, id] : picked);
 
-  const paper = `transition-colors duration-500 ${seated ? PAPER[seated.section] : "bg-blank"}`;
-  const demo = <p className="mt-2 text-xs">A fictional cinema with test payments. No real money is taken.</p>;
+  const paper = `transition-colors duration-500 ${seated ? about.paper(seated) : "bg-blank"}`;
+  const demo = stadium ? (
+    <p className="mt-2 text-xs">
+      The stands and roofs follow a real ground. Rows, seat numbers and shade times are approximate. Test payments, no real money. Map data ©{" "}
+      <a href="https://www.openstreetmap.org/copyright" className="underline">OpenStreetMap</a> contributors.
+    </p>
+  ) : <p className="mt-2 text-xs">A fictional cinema with test payments. No real money is taken.</p>;
 
   const tab = (on: boolean) => `min-h-11 border-b-2 text-base ${on ? "border-ivory text-white" : "border-transparent text-neutral-300 hover:text-white"}`;
 
@@ -206,21 +263,28 @@ export default function SeatPicker({ hall, show, status: opening, asked }: Props
       <main className="relative min-h-0 flex-1 md:absolute md:inset-0">
         {showMap ? (
           <div className="absolute inset-0" style={{ right: covered }}>
-            <SeatMap hall={hall} seats={seats} sold={sold} picked={picked} seated={seated} onSeat={setSeated} />
+            {stadium ? (
+              <>
+                <StadiumMap stadium={stadium} seats={seats as StadiumSeat[]} sold={sold} picked={picked} seated={seated as StadiumSeat | null} near={near as StadiumSeat | null} onSeat={setSeated} onNear={setNear} />
+                {(near || seated) && <button type="button" onClick={() => { setSeated(null); setNear(null); }} className={`${BACK} bg-ivory! text-ink!`}>Back to the plan</button>}
+              </>
+            ) : <SeatMap hall={hall!} seats={seats} sold={sold} picked={picked} seated={seated} onSeat={setSeated} />}
           </div>
         ) : (
           <div
             data-hall
             tabIndex={0}
             role="application"
-            aria-label="3D hall. Arrow keys look around, plus and minus zoom, Escape goes back. The seat map lists every seat."
+            aria-label={`3D ${about.word}. Arrow keys look around, plus and minus zoom, Escape goes back. The seat map lists every seat.`}
             className="absolute inset-0 outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ivory"
           >
-            <Hall3D hall={hall} media={show.media} stills={show.stills} seats={seats} sold={sold} picked={picked} seated={seated} near={near} covered={covered} onSeat={setSeated} onNear={setNear} />
+            {stadium
+              ? <Stadium3D stadium={stadium} start={start!} seats={seats as StadiumSeat[]} sold={sold} picked={picked} seated={seated as StadiumSeat | null} near={near as StadiumSeat | null} covered={covered} onSeat={setSeated} onNear={setNear} />
+              : <Hall3D hall={hall!} media={show.media} stills={show.stills} seats={seats} sold={sold} picked={picked} seated={seated} near={near} covered={covered} onSeat={setSeated} onNear={setNear} />}
             {!seated && <div aria-hidden className="pointer-events-none absolute inset-x-0 bottom-0 h-28 bg-linear-to-t from-black to-transparent md:hidden" />}
             {seated || near ? (
-              <button type="button" onClick={back} className="absolute bottom-3 left-3 min-h-11 bg-black/75 px-4 text-base text-white hover:bg-black md:bottom-6 md:left-6">
-                {seated && near ? "Back to the rows" : "Back to the hall"}
+              <button type="button" onClick={back} className={BACK}>
+                {seated && near ? "Back to the rows" : `Back to the ${about.word}`}
               </button>
             ) : null}
             {seated && show.trailer && !playing && (
@@ -236,13 +300,13 @@ export default function SeatPicker({ hall, show, status: opening, asked }: Props
             <p className="mt-1.5 text-sm text-neutral-200 md:text-base">{show.about}</p>
           </div>
           {can3D && (
-            <div role="group" aria-label="How to show the hall" className="pointer-events-auto -mt-2 flex shrink-0 gap-4">
-              <button type="button" aria-pressed={!showMap} className={tab(!showMap)} onClick={() => setWantMap(false)}>Hall</button>
+            <div role="group" aria-label={`How to show the ${about.word}`} className="pointer-events-auto -mt-2 flex shrink-0 gap-4">
+              <button type="button" aria-pressed={!showMap} className={tab(!showMap)} onClick={() => setWantMap(false)}>{stadium ? "Ground" : "Hall"}</button>
               <button type="button" aria-pressed={showMap} className={tab(showMap)} onClick={() => setWantMap(true)}>Seat map</button>
             </div>
           )}
         </header>
-        {trailer && view && <Trailer video={trailer} film={show.film} covered={covered} angle={view.screenAngle} onClose={() => setPlaying(false)} />}
+        {trailer && hall && <Trailer video={trailer} film={show.film} covered={covered} angle={viewFrom(seated!, hall).screenAngle} onClose={() => setPlaying(false)} />}
       </main>
 
       <aside
@@ -251,7 +315,7 @@ export default function SeatPicker({ hall, show, status: opening, asked }: Props
       >
         <div className={`stub-bottom px-5 pt-4 pb-3 ${paper}`}>
         <p className="flex items-baseline justify-between gap-3 leading-tight font-semibold">
-          <span>{hall.name}</span>
+          <span>{about.name}</span>
           {show.venueLocal && <span lang={show.lang} className="shrink-0">{show.venueLocal}</span>}
         </p>
         <p className="text-sm">{show.when}</p>
@@ -259,20 +323,20 @@ export default function SeatPicker({ hall, show, status: opening, asked }: Props
 
         {/* On a phone the clock and the Pay button matter more than the seat you already chose. */}
         <div aria-live="polite" className={`px-5 pt-4 pb-4 ${mine.length ? "stub-both" : "stub-top"} ${order && (!seated || isMine) ? "max-md:hidden" : ""} ${paper}`}>
-          {seated && view ? (
+          {seated ? (
             <>
               <div className="flex items-end justify-between">
-                <h2 className="text-7xl leading-[0.8] font-extrabold tracking-tight [font-stretch:75%] md:text-8xl">{seated.id}</h2>
+                <h2 className="text-7xl leading-[0.8] font-extrabold tracking-tight [font-stretch:75%] md:text-8xl">{about.title(seated)}</h2>
                 <p className="text-right leading-tight">
                   <span className="block text-2xl font-bold">{rupees.format(seated.price)}</span>
-                  {seated.section}
+                  {about.where(seated)}
                 </p>
               </div>
               <p className="mt-4 leading-snug">
-                <strong>View {view.score} out of 100.</strong> {verdict(view)}
+                <strong>View {about.score(seated)} out of 100.</strong> {about.verdict(seated)}
               </p>
               <p className="mt-1 hidden text-sm md:block">
-                {Math.round(view.distance)} metres from the screen, which fills {Math.round(view.screenAngle)}° of your view.
+                {about.more(seated)}
               </p>
               <button
                 type="button"
@@ -280,23 +344,44 @@ export default function SeatPicker({ hall, show, status: opening, asked }: Props
                 onClick={() => toggle(seated.id)}
                 className={`mt-3 min-h-12 w-full px-4 text-lg font-semibold disabled:bg-transparent disabled:text-ink disabled:outline-1 disabled:outline-ink/50 ${isMine ? "outline-2 -outline-offset-2 outline-ink hover:bg-ink/10" : "bg-ink text-white hover:bg-black"}`}
               >
-                {isTaken ? "Already taken" : order ? (isMine ? "Held for you" : "Change seats to take this one") : isMine ? `Give up ${seated.id}` : full ? `${MAX_SEATS} seats is the limit` : `Take ${seated.id}`}
+                {isTaken ? "Already taken" : order ? (isMine ? "Held for you" : "Change seats to take this one") : isMine ? `Give up ${about.title(seated)}` : full ? `${MAX_SEATS} seats is the limit` : `Take ${about.title(seated)}`}
               </button>
             </>
           ) : (
             <>
               <h2 className="text-3xl leading-none font-bold [font-stretch:80%]">{near ? "Now pick a seat" : "Sit before you book"}</h2>
               <p className="mt-2 leading-snug">
-                {near ? "Drag to move along the rows. Tap a seat to see the screen from it." : `Tap any seat to see the screen from it. Take up to ${MAX_SEATS}.`}
+                {near
+                  ? `${stadium ? `${about.where(near)}, ${rupees.format(near.price)}. ` : ""}Drag to move along the rows. Tap a seat to see the ${stadium ? "field" : "screen"} from it.`
+                  : `Tap any ${stadium ? "stand, then a seat, to see the field" : "seat to see the screen"} from it. Take up to ${MAX_SEATS}.`}
               </p>
               <ul className="mt-3 flex gap-5 text-sm">
-                {[["Free", "bg-velvet"], ["Taken, folded up", "bg-neutral-700"], ["Yours", "bg-ivory outline-1 outline-ink/40"]].map(([k, c]) => (
+                {[["Free", stadium ? "bg-[linear-gradient(90deg,#e3ad2c_33%,#a3272e_33%_66%,#2b5c9e_66%)]" : "bg-velvet"], [stadium ? "Taken" : "Taken, folded up", "bg-neutral-700"], ["Yours", "bg-ivory outline-1 outline-ink/40"]].map(([k, c]) => (
                   <li key={k} className="flex items-center gap-1.5">
                     <span aria-hidden className={`h-3.5 w-3 rounded-t-[4px] rounded-b-[1px] ${c}`} />
                     {k}
                   </li>
                 ))}
               </ul>
+              {stadium && !near && (
+                <ul aria-label="Stands" className="mt-3 max-h-64 overflow-y-auto border-y border-ink/20 max-md:max-h-none">
+                  {stadium.stands.map((t) => (
+                    <li key={t.code}>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const inside = seats.filter((s) => s.section === t.name);
+                          setNear(inside[Math.floor(inside.length / 2)]);
+                        }}
+                        className="flex min-h-11 w-full items-center justify-between gap-3 border-b border-ink/10 text-left hover:underline"
+                      >
+                        <span className="font-semibold">{t.name}</span>
+                        <span className="tabular-nums">{rupees.format(t.price)}</span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
             </>
           )}
           {mine.length === 0 && (
@@ -313,8 +398,8 @@ export default function SeatPicker({ hall, show, status: opening, asked }: Props
               {mine.map((s) => (
                 <li key={s.id} className="flex items-center border-b border-ink/20">
                   <button type="button" onClick={() => setSeated(s)} className="flex min-h-11 flex-1 items-center gap-3 text-left hover:underline">
-                    <span className="w-10 text-lg font-bold">{s.id}</span>
-                    <span className="flex-1 text-sm">View {viewFrom(s, hall).score}</span>
+                    <span className={`text-lg font-bold ${stadium ? "w-24" : "w-10"}`}>{s.id}</span>
+                    <span className="flex-1 text-sm">View {about.score(s)}</span>
                     <span className="tabular-nums">{rupees.format(s.price)}</span>
                   </button>
                   {!order && <button type="button" aria-label={`Give up ${s.id}`} onClick={() => toggle(s.id)} className="-mr-3 size-11 text-xl hover:bg-ink/10">×</button>}
@@ -371,6 +456,7 @@ function Trailer({ video, film, covered, angle, onClose }: { video: string; film
   );
 }
 
+const BACK = "absolute bottom-3 left-3 min-h-11 bg-black/75 px-4 text-base text-white hover:bg-black md:bottom-6 md:left-6";
 const PRIMARY = "mt-3 min-h-12 w-full bg-ink px-4 text-lg font-semibold text-white hover:bg-black disabled:opacity-70";
 
 function Notice({ beaten, text }: { beaten: string[]; text: string }) {

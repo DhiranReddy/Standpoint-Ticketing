@@ -1,4 +1,7 @@
+import json
 from datetime import datetime, timedelta, timezone
+
+import pytest
 
 import main
 
@@ -63,13 +66,42 @@ def test_every_city_has_films_all_week(api):
 
 
 def test_matches_and_missing_things(api):
-    r = api.get("/api/cities/bengaluru", params={"kind": "cricket"}).json()
+    r = api.get("/api/cities/kolkata", params={"kind": "football"}).json()
     assert r["kinds"] == ["movie", "cricket", "football"]
     s = r["events"][0]["venues"][0]["shows"][0]
     assert s["on_sale_at"] < s["starts_at"]
     assert api.get(f"/api/shows/{s['id']}").json()["model"] is None
     assert api.get("/api/cities/atlantis").status_code == 404
     assert api.get("/api/shows/999999999").status_code == 404
+
+
+def a_match(api, city="bengaluru", kind="cricket"):
+    return api.get(f"/api/cities/{city}", params={"kind": kind}).json()["events"][0]["venues"][0]["shows"][0]
+
+
+@pytest.mark.parametrize("model", main.catalogue.STADIUMS)
+def test_a_stadium_has_the_seats_its_config_promises(api, model):
+    named = list(main.catalogue.stadium_seats(model))
+    assert len({seat for _, seat, _, _ in named}) == len(named) == json.loads((main.catalogue.HALLS / f"{model}.json").read_text())["seats"]
+    with main.pool.connection() as db:
+        assert db.execute("SELECT count(*) AS n FROM seats WHERE model = %s", (model,)).fetchone()["n"] == len(named)
+
+
+def test_a_built_stadium_is_on_sale_at_its_cheapest_seat(api):
+    s = a_match(api)
+    assert s["on_sale_at"] is None
+    assert api.get(f"/api/shows/{s['id']}").json()["model"] == "bengaluru-cricket"
+    with main.pool.connection() as db:
+        assert s["price_from"] == db.execute("SELECT min(price) AS p FROM seats WHERE model = 'bengaluru-cricket'").fetchone()["p"]
+
+
+def test_hold_a_stadium_seat(api):
+    api.post("/api/sign-up", json=ME)
+    show = a_match(api)["id"]
+    r = api.post(f"/api/shows/{show}/hold", json={"seats": ["P1-1-C4", "P1-1-C5"]})
+    assert r.status_code == 201, r.text
+    assert r.json()["amount"] == 6000
+    assert api.post(f"/api/shows/{show}/hold", json={"seats": ["P1-1-C400"]}).status_code == 422
 
 
 def test_every_city_hosts_cricket_and_football(api):
