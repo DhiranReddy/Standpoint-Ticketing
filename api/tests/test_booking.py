@@ -1,0 +1,281 @@
+"""The booking rules in docs/design.md, each checked against a real Postgres."""
+import hashlib
+import hmac
+import json
+import re
+from concurrent.futures import ThreadPoolExecutor
+from threading import Barrier
+
+import pytest
+
+import auth
+import main
+import pay
+
+SECRET = "webhook-secret"
+
+
+@pytest.fixture
+def show(api):
+    with main.pool.connection() as db:
+        main.catalogue.add_shows(db, main.today())
+        return db.execute(
+            """SELECT s.id FROM shows s JOIN events e ON e.slug = s.event
+               WHERE e.kind = 'movie' AND s.starts_at > now() + interval '1 hour' ORDER BY s.id LIMIT 1""").fetchone()["id"]
+
+
+@pytest.fixture(autouse=True)
+def razorpay(monkeypatch):
+    """Stands in for Razorpay's servers and keeps every call made to them."""
+    calls = []
+
+    def call(path, body, **headers):
+        calls.append(path)
+        return {"id": f"order_{len(calls)}"} if path == "orders" else {"id": "rfnd_1"}
+
+    monkeypatch.setattr(pay, "call", call)
+    monkeypatch.setattr(pay, "KEY_ID", "rzp_test_key")
+    monkeypatch.setattr(pay, "WEBHOOK_SECRET", SECRET)
+    return calls
+
+
+def buyer(n=0):
+    """A signed-in person, as request headers. Skips the password hashing, which is slow on purpose."""
+    with main.pool.connection() as db:
+        uid = db.execute("INSERT INTO users (name, email, password) VALUES (%s, %s, 'x') RETURNING id", (f"Buyer {n}", f"b{n}@example.com")).fetchone()["id"]
+        return {"cookie": f"{main.COOKIE}={auth.open_session(db, uid)}"}
+
+
+def hold(api, show, who, *seats):
+    return api.post(f"/api/shows/{show}/hold", json={"seats": seats}, headers=who)
+
+
+def taken(api, show, who=None):
+    return set(api.get(f"/api/shows/{show}/seats", headers=who or {}).json()["taken"])
+
+
+def lapse():
+    """Five minutes pass, and nothing has cleaned up."""
+    with main.pool.connection() as db:
+        db.execute("UPDATE show_seats SET held_until = now() - interval '1 second' WHERE held_until IS NOT NULL")
+        db.execute("UPDATE orders SET expires_at = now() - interval '1 second'")
+
+
+def start_paying(api, who, order):
+    return api.post(f"/api/orders/{order}/pay", headers=who).json()["order_id"]
+
+
+def webhook(api, razorpay_order, rupees, payment="pay_00000001", event="payment.captured", secret=SECRET):
+    body = json.dumps({"event": event, "payload": {"payment": {"entity": {
+        "id": payment, "order_id": razorpay_order, "amount": rupees * 100, "currency": "INR", "status": "captured"}}}}).encode()
+    return api.post("/api/razorpay/webhook", content=body, headers={
+        "content-type": "application/json", "x-razorpay-signature": hmac.new(secret.encode(), body, hashlib.sha256).hexdigest()})
+
+
+def state(api, who, order):
+    return api.get(f"/api/orders/{order}", headers=who).json()["state"]
+
+
+def buy(api, show, who, *seats, payment="pay_00000001"):
+    o = hold(api, show, who, *seats).json()
+    assert webhook(api, start_paying(api, who, o["id"]), o["amount"], payment).status_code == 200
+    return o["id"]
+
+
+# ---- Holding ---------------------------------------------------------------
+
+def rush(api, show, asks):
+    """Everyone presses the button at the same moment."""
+    people = [buyer(i) for i in range(len(asks))]
+    gate = Barrier(len(asks))
+
+    def go(i):
+        gate.wait()
+        return hold(api, show, people[i], *asks[i])
+
+    with ThreadPoolExecutor(len(asks)) as pool:
+        return list(pool.map(go, range(len(asks))))
+
+
+def test_many_buyers_grab_one_seat_and_exactly_one_gets_it(api, show):
+    codes = [r.status_code for r in rush(api, show, [["H11"]] * 40)]
+    assert codes.count(201) == 1 and codes.count(409) == 39
+    assert taken(api, show) == {"H11"}
+
+
+def test_overlapping_groups_never_share_a_seat(api, show):
+    row = [f"H{n}" for n in range(1, 13)]
+    asks = [[row[(i + k) % 12] for k in (range(4) if i % 2 else reversed(range(4)))] for i in range(36)]
+    got = rush(api, show, asks)
+    assert {r.status_code for r in got} == {201, 409}
+    sold = [s for r in got if r.status_code == 201 for s in r.json()["seats"]]
+    assert len(sold) == len(set(sold)) and set(sold) == taken(api, show)
+
+
+def test_four_seats_or_none(api, show):
+    a, b = buyer(1), buyer(2)
+    assert hold(api, show, a, "H11").status_code == 201
+    r = hold(api, show, b, "H9", "H10", "H11", "H12")
+    assert r.status_code == 409 and "H11" in r.json()["detail"]
+    assert taken(api, show) == {"H11"}, "a failed hold must leave the other three free"
+
+
+def test_the_price_comes_from_the_hall(api, show):
+    r = hold(api, show, buyer(), "A1", "H11", "L2").json()
+    assert r["amount"] == 180 + 280 + 520 and 295 < r["expires_in"] <= 300
+
+
+def test_bad_requests_hold_nothing(api, show):
+    who = buyer()
+    assert hold(api, show, {}, "H11").status_code == 401
+    for bad in ([], ["H1", "H2", "H3", "H4", "H5"], ["H1", "H1"], ["Z99"]):
+        assert hold(api, show, who, *bad).status_code == 422
+    assert hold(api, 999999999, who, "H1").status_code == 404
+    with main.pool.connection() as db:
+        match = db.execute("SELECT s.id FROM shows s JOIN events e ON e.slug = s.event WHERE e.kind = 'cricket' LIMIT 1").fetchone()["id"]
+        past = db.execute(
+            "INSERT INTO shows (event, venue, starts_at, format, price_from) VALUES ('carrom', 'kaveri-talkies', now() - interval '1 minute', '2D', 180) RETURNING id").fetchone()["id"]
+    assert hold(api, match, who, "H1").status_code == 409
+    assert hold(api, past, who, "H1").status_code == 409
+    assert taken(api, show) == set()
+
+
+def test_an_expired_hold_can_be_taken_at_once(api, show):
+    a, b = buyer(1), buyer(2)
+    old = hold(api, show, a, "H11").json()["id"]
+    lapse()
+    assert taken(api, show) == set() and state(api, a, old) == "expired"
+    assert api.post(f"/api/orders/{old}/pay", headers=a).status_code == 409
+    assert hold(api, show, b, "H11").status_code == 201
+
+
+def test_four_seats_per_account_per_show(api, show):
+    a = buyer()
+    buy(api, show, a, "H1", "H2", "H3")
+    assert hold(api, show, a, "H4", "H5").status_code == 409
+    assert hold(api, show, a, "H4").status_code == 201
+
+
+def test_a_new_hold_replaces_the_old_one_and_a_failed_one_keeps_it(api, show):
+    a, b = buyer(1), buyer(2)
+    first = hold(api, show, a, "H1", "H2").json()
+    assert hold(api, show, a, "H2", "H1").json()["id"] == first["id"], "asking again must not buy more time"
+    hold(api, show, b, "H9")
+    assert hold(api, show, a, "H2", "H9").status_code == 409
+    assert taken(api, show) == {"H1", "H2", "H9"}
+    assert hold(api, show, a, "H2", "H3").status_code == 201
+    assert taken(api, show) == {"H2", "H3", "H9"}
+
+
+def test_letting_go_and_coming_back(api, show):
+    a, b = buyer(1), buyer(2)
+    o = hold(api, show, a, "H1").json()
+    mine = api.get(f"/api/shows/{show}/seats", headers=a).json()
+    assert mine["order"]["id"] == o["id"] and mine["taken"] == []
+    assert api.delete(f"/api/orders/{o['id']}", headers=b).status_code == 404
+    assert api.get(f"/api/orders/{o['id']}", headers=b).status_code == 404
+    assert api.delete(f"/api/orders/{o['id']}", headers=a).status_code == 204
+    assert taken(api, show) == set() and state(api, a, o["id"]) == "released"
+
+
+# ---- Paying ----------------------------------------------------------------
+
+def test_only_a_signed_webhook_confirms(api, show):
+    a = buyer()
+    o = hold(api, show, a, "H11").json()
+    rz = start_paying(api, a, o["id"])
+    assert start_paying(api, a, o["id"]) == rz, "pressing Pay twice is still one order"
+    assert webhook(api, rz, 280, secret="guess").status_code == 400
+    assert api.post("/api/razorpay/webhook", content=b"{}").status_code == 400
+    assert state(api, a, o["id"]) == "held"
+    assert webhook(api, rz, 280).status_code == 200
+    assert state(api, a, o["id"]) == "paid"
+    lapse()
+    assert taken(api, show) == {"H11"}, "a sold seat never expires"
+    assert api.delete(f"/api/orders/{o['id']}", headers=a).status_code == 409
+
+
+def test_repeated_webhooks_change_nothing(api, show, razorpay):
+    a = buyer()
+    oid = buy(api, show, a, "H11", "H12")
+    before = api.get(f"/api/orders/{oid}", headers=a).json()
+    with main.pool.connection() as db:
+        rz = db.execute("SELECT razorpay_order FROM orders").fetchone()["razorpay_order"]
+    with ThreadPoolExecutor(8) as pool:
+        got = list(pool.map(lambda i: webhook(api, rz, 560, event=["payment.captured", "order.paid"][i % 2]).status_code, range(8)))
+    assert set(got) == {200} and api.get(f"/api/orders/{oid}", headers=a).json() == before
+    assert len(before["tickets"]) == 2 and razorpay == ["orders"]
+
+
+def test_late_payment_keeps_the_seat_if_it_is_still_free(api, show):
+    a = buyer()
+    o = hold(api, show, a, "H11").json()
+    rz = start_paying(api, a, o["id"])
+    lapse()
+    webhook(api, rz, 280)
+    assert state(api, a, o["id"]) == "paid" and taken(api, show, a) == {"H11"}
+
+
+def test_late_payment_is_refunded_if_any_seat_is_gone(api, show, razorpay):
+    a, b = buyer(1), buyer(2)
+    o = hold(api, show, a, "H11", "H12").json()
+    rz = start_paying(api, a, o["id"])
+    lapse()
+    hold(api, show, b, "H12")
+    assert webhook(api, rz, 560).status_code == 200
+    assert state(api, a, o["id"]) == "refunded" and razorpay[-1] == "payments/pay_00000001/refund"
+    assert taken(api, show) == {"H12"}, "the refunded buyer must not keep H11"
+    webhook(api, rz, 560)
+    assert len(razorpay) == 2, "refunded once"
+
+
+def test_a_failed_refund_is_tried_again(api, show, monkeypatch):
+    a, b = buyer(1), buyer(2)
+    o = hold(api, show, a, "H11").json()
+    rz = start_paying(api, a, o["id"])
+    lapse()
+    hold(api, show, b, "H11")
+    ok = pay.call
+
+    def down(*_, **__):
+        raise pay.Unreachable("down")
+
+    monkeypatch.setattr(pay, "call", down)
+    assert webhook(api, rz, 280).status_code == 502, "so that Razorpay sends it again"
+    assert state(api, a, o["id"]) == "refund_due"
+    monkeypatch.setattr(pay, "call", ok)
+    assert webhook(api, rz, 280).status_code == 200 and state(api, a, o["id"]) == "refunded"
+
+
+def test_the_wrong_amount_is_refunded(api, show, razorpay):
+    a = buyer()
+    o = hold(api, show, a, "H11").json()
+    webhook(api, start_paying(api, a, o["id"]), 1)
+    assert state(api, a, o["id"]) == "refunded" and taken(api, show) == set()
+
+
+def test_payments_for_something_else_are_ignored(api):
+    assert webhook(api, "order_elsewhere", 100).status_code == 200
+
+
+# ---- Tickets ---------------------------------------------------------------
+
+def test_a_ticket_works_once(api, show):
+    a, door = buyer(1), buyer(2)
+    oid = buy(api, show, a, "H11")
+    with main.pool.connection() as db:
+        db.execute("UPDATE users SET staff = true WHERE email = 'b2@example.com'")
+    listed = api.get("/api/orders", headers=a).json()
+    assert [o["id"] for o in listed] == [oid] and listed[0]["title"]
+    token = listed[0]["tickets"][0]["token"]
+    svg = api.get(f"/api/tickets/{token}.svg", headers=a)
+    assert svg.status_code == 200 and "<svg" in svg.text
+    assert api.post(f"/api/door/{token}", headers=a).status_code == 403, "buyers can't check tickets"
+    assert api.get(f"/api/door/{token}", headers=door).json()["seat"] == "H11"
+    with ThreadPoolExecutor(8) as pool:
+        codes = list(pool.map(lambda _: api.post(f"/api/door/{token}", headers=door).status_code, range(8)))
+    assert sorted(codes) == [200] + [409] * 7
+    ticket, sig = token.split(".")
+    for forged in (f"{int(ticket) + 1}.{sig}", f"{ticket}.{'A' * len(sig)}", ticket, "x.y"):
+        assert api.get(f"/api/door/{forged}", headers=door).status_code == 404
+    assert re.fullmatch(r"[\w.-]+", token)

@@ -57,3 +57,51 @@ CREATE TABLE IF NOT EXISTS shows (
   UNIQUE (venue, starts_at, format)
 );
 CREATE INDEX IF NOT EXISTS shows_when ON shows (starts_at);
+
+-- ---- Booking ----
+ALTER TABLE users ADD COLUMN IF NOT EXISTS staff boolean NOT NULL DEFAULT false;
+
+-- Every seat in each 3D model, from the same file that draws the hall.
+CREATE TABLE IF NOT EXISTS seats (
+  model text NOT NULL,
+  seat text NOT NULL,
+  section text NOT NULL,
+  price int NOT NULL,
+  PRIMARY KEY (model, seat)
+);
+CREATE TABLE IF NOT EXISTS orders (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id bigint NOT NULL REFERENCES users,
+  show_id bigint NOT NULL REFERENCES shows,
+  seats text[] NOT NULL,
+  amount int NOT NULL,
+  state text NOT NULL DEFAULT 'held' CHECK (state IN ('held', 'released', 'paid', 'refund_due', 'refunded')),
+  expires_at timestamptz NOT NULL,
+  razorpay_order text UNIQUE,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS orders_user ON orders (user_id, show_id);
+-- One row per seat somebody has. The primary key is what stops a seat being sold twice.
+CREATE TABLE IF NOT EXISTS show_seats (
+  show_id bigint NOT NULL REFERENCES shows,
+  seat text NOT NULL,
+  order_id uuid NOT NULL REFERENCES orders,
+  -- NULL means sold. A time in the past means free, whether or not the row is still here.
+  held_until timestamptz,
+  PRIMARY KEY (show_id, seat)
+);
+CREATE INDEX IF NOT EXISTS show_seats_order ON show_seats (order_id);
+CREATE TABLE IF NOT EXISTS payments (
+  id text PRIMARY KEY,
+  order_id uuid NOT NULL REFERENCES orders,
+  amount_paise bigint NOT NULL,
+  state text NOT NULL CHECK (state IN ('kept', 'refund_due', 'refunded')),
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS tickets (
+  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  order_id uuid NOT NULL REFERENCES orders,
+  seat text NOT NULL,
+  used_at timestamptz,
+  UNIQUE (order_id, seat)
+);

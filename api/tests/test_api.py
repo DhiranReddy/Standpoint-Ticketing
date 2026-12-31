@@ -1,33 +1,8 @@
-"""Runs against a real Postgres. Set DATABASE_URL to one whose name contains "test"."""
-import os
-import sys
 from datetime import datetime, timedelta, timezone
 
-import pytest
-
-sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
-from fastapi.testclient import TestClient  # noqa: E402
-
-import main  # noqa: E402
+import main
 
 ME = {"name": "Asha Rao", "email": "Asha@Example.com", "password": "monsoon-2027"}
-
-
-assert "test" in main.DATABASE_URL.rsplit("/", 1)[-1], "these tests delete accounts, so the database name must contain 'test'"
-
-
-@pytest.fixture(scope="module")
-def client():
-    with TestClient(main.app) as c:
-        yield c
-
-
-@pytest.fixture
-def api(client):
-    with main.pool.connection() as db:
-        db.execute("TRUNCATE users, sessions, failed_logins")
-    client.cookies.clear()
-    return client
 
 
 def test_sign_up_then_out_then_in(api):
@@ -101,7 +76,7 @@ def test_matches_and_missing_things(api):
 def test_filling_the_week_twice_adds_nothing(api):
     with main.pool.connection() as db:
         # Start clean, so the test passes however often it has run on this database.
-        db.execute("TRUNCATE shows")
+        db.execute("TRUNCATE shows CASCADE")
         main.catalogue.add_shows(db, main.today())
         n = db.execute("SELECT count(*) AS n FROM shows").fetchone()["n"]
         main.catalogue.add_shows(db, main.today())

@@ -1,5 +1,7 @@
 """The fictional listings: cities, venues, films, matches, and a rolling week of shows."""
+import json
 from datetime import date, datetime, time, timedelta
+from pathlib import Path
 from zoneinfo import ZoneInfo
 
 IST = ZoneInfo("Asia/Kolkata")
@@ -66,7 +68,18 @@ MATCHES = [
     ("football-kochi-kolkata", "football", "Kochi Mariners v Maidan Athletic", "Coastal League", "vembanad-ground", 11, time(19, 0), 300),
 ]
 
+# The halls the web app draws. In the container they sit beside this file.
+HALLS = next(p for p in (Path(__file__).with_name("venues"), Path(__file__).parents[1] / "web/venues") if p.is_dir())
+
 SLOTS = [time(10, 15), time(13, 30), time(16, 45), time(19, 30), time(22, 30)]
+
+
+def hall_seats(model: str):
+    """The same seat names as buildSeats in web/lib/venue.ts."""
+    for s in json.loads((HALLS / f"{model}.json").read_text())["sections"]:
+        for row in s["rows"]:
+            for n in range(1, sum(s["blocks"]) + 1):
+                yield model, f"{row}{n}", s["name"], s["price"]
 
 
 def seed(db):
@@ -77,6 +90,7 @@ def seed(db):
     cur.executemany(
         "INSERT INTO events (slug, title, local_title, language, certificate, minutes, genre, about, kind) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, 'movie') ON CONFLICT DO NOTHING", FILMS)
     cur.executemany("INSERT INTO events (slug, kind, title, about) VALUES (%s, %s, %s, %s) ON CONFLICT DO NOTHING", [m[:4] for m in MATCHES])
+    cur.executemany("INSERT INTO seats VALUES (%s, %s, %s, %s) ON CONFLICT (model, seat) DO UPDATE SET section = excluded.section, price = excluded.price", list(hall_seats("cinema")))
 
 
 def add_shows(db, today: date):

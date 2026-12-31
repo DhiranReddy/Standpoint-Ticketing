@@ -1,0 +1,78 @@
+"""Stands in for Razorpay on your own machine, for trying the whole booking without an account or a public address.
+
+It makes orders, shows a small pay box, and sends the API the same signed webhook the real one would.
+Run it, then start the API with the settings it prints.
+"""
+import hashlib
+import hmac
+import json
+import re
+import secrets
+import urllib.error
+import urllib.request
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+PORT, SECRET, WEBHOOK = 8011, "local-webhook-secret", "http://localhost:8010/api/razorpay/webhook"
+HERE = f"http://localhost:{PORT}"
+orders: dict[str, int] = {}
+
+CHECKOUT = """
+window.Razorpay = class {
+  constructor(o) { this.o = o; }
+  open() {
+    const o = this.o, d = document.createElement("dialog");
+    d.style.cssText = "margin:auto;padding:24px;width:min(20rem,90vw);background:#fff;color:#1d1413;font:inherit";
+    d.innerHTML = "<h2 style='font-size:1.5rem;font-weight:700'>Pretend payment</h2><p style='margin:8px 0 16px'>This stands in for Razorpay on your own machine. No money moves.</p>";
+    const button = (text, css, go) => { const b = document.createElement("button"); b.textContent = text; b.style.cssText = "display:block;width:100%;min-height:48px;margin-top:8px;font-weight:600;" + css; b.onclick = go; d.append(b); };
+    button("Pay \\u20b9" + (o.amount / 100).toLocaleString("en-IN"), "background:#1d1413;color:#fff", async () => {
+      await fetch("HERE/settle/" + o.order_id, { method: "POST" }); d.remove(); o.handler({ razorpay_order_id: o.order_id });
+    });
+    const leave = () => { d.remove(); o.modal?.ondismiss?.(); };
+    button("Cancel", "outline:1px solid #1d1413", leave);
+    d.oncancel = leave;
+    document.body.append(d); d.showModal();
+  }
+};
+""".replace("HERE", HERE)
+
+
+class Handler(BaseHTTPRequestHandler):
+    def answer(self, body, kind="application/json", code=200):
+        data = body.encode() if isinstance(body, str) else json.dumps(body).encode()
+        self.send_response(code)
+        self.send_header("Content-Type", kind)
+        self.send_header("Access-Control-Allow-Origin", "http://localhost:3000")
+        self.end_headers()
+        self.wfile.write(data)
+
+    def do_GET(self):
+        self.answer(CHECKOUT, "text/javascript") if self.path == "/checkout.js" else self.answer({}, code=404)
+
+    def do_POST(self):
+        body = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)) or b"{}")
+        if self.path == "/v1/orders":
+            made = f"order_{secrets.token_hex(7)}"
+            orders[made] = body["amount"]
+            return self.answer({"id": made, "amount": body["amount"]})
+        if re.fullmatch(r"/v1/payments/\w+/refund", self.path):
+            print("Refunded", self.path.split("/")[3])
+            return self.answer({"id": f"rfnd_{secrets.token_hex(7)}"})
+        if (order := self.path.removeprefix("/settle/")) in orders:
+            return self.answer({"webhook": send(order)})
+        self.answer({}, code=404)
+
+
+def send(order: str) -> int:
+    body = json.dumps({"event": "payment.captured", "payload": {"payment": {"entity": {
+        "id": f"pay_{secrets.token_hex(7)}", "order_id": order, "amount": orders[order], "currency": "INR", "status": "captured"}}}}).encode()
+    sig = hmac.new(SECRET.encode(), body, hashlib.sha256).hexdigest()
+    try:
+        return urllib.request.urlopen(urllib.request.Request(WEBHOOK, body, {"Content-Type": "application/json", "X-Razorpay-Signature": sig})).status
+    except urllib.error.HTTPError as e:
+        return e.code
+
+
+if __name__ == "__main__":
+    print(f"""Start the API with:
+  RAZORPAY_KEY_ID=rzp_test_local RAZORPAY_WEBHOOK_SECRET={SECRET} RAZORPAY_API={HERE}/v1 RAZORPAY_CHECKOUT={HERE}/checkout.js""", flush=True)
+    ThreadingHTTPServer(("127.0.0.1", PORT), Handler).serve_forever()

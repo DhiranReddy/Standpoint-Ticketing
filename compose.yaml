@@ -13,9 +13,16 @@ services:
       interval: 2s
       retries: 20
   api:
-    build: api
+    build:
+      context: api
+      # The hall's seats and prices come from the file the web app draws it from.
+      additional_contexts: { venues: web/venues }
     environment:
       DATABASE_URL: postgresql://standpoint:standpoint@db:5432/standpoint
+      # Put these in a .env file beside this one. Without them everything works except paying.
+      RAZORPAY_KEY_ID: ${RAZORPAY_KEY_ID:-}
+      RAZORPAY_KEY_SECRET: ${RAZORPAY_KEY_SECRET:-}
+      RAZORPAY_WEBHOOK_SECRET: ${RAZORPAY_WEBHOOK_SECRET:-}
     ports: ["127.0.0.1:8010:8000"]
     depends_on:
       db: { condition: service_healthy }

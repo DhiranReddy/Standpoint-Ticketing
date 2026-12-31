@@ -1,23 +1,32 @@
+import json
 import os
 import re
 from contextlib import asynccontextmanager
 from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Annotated, Literal
+from uuid import UUID
 
 import psycopg
+import segno
 from fastapi import Cookie, Depends, FastAPI, HTTPException, Request, Response
 from psycopg.rows import dict_row
 from psycopg_pool import ConnectionPool
 from pydantic import BaseModel, Field, field_validator
 
 import auth
+import booking
 import catalogue
+import pay
 
 DATABASE_URL = os.environ.get("DATABASE_URL", "postgresql://standpoint:standpoint@localhost:5433/standpoint")
 SECURE = os.environ.get("COOKIE_SECURE", "0") == "1"
+SITE_URL = os.environ.get("SITE_URL", "http://localhost:3000")
 COOKIE = "standpoint_session"
 TRIES, WINDOW = 8, timedelta(minutes=15)
+
+if SECURE and "TICKET_SECRET" not in os.environ:
+    raise RuntimeError("Set TICKET_SECRET to a long random value, or anyone could print tickets")
 
 pool = ConnectionPool(DATABASE_URL, open=False, min_size=1, max_size=10, kwargs={"row_factory": dict_row})
 filled: date | None = None
@@ -51,12 +60,13 @@ async def lifespan(_: FastAPI):
 app = FastAPI(title="Standpoint", lifespan=lifespan)
 
 
+# Commits before the answer is sent, so nobody is told about a seat they didn't get.
 def connection():
     with pool.connection() as db:
         yield db
 
 
-Db = Annotated[psycopg.Connection, Depends(connection)]
+Db = Annotated[psycopg.Connection, Depends(connection, scope="function")]
 Token = Annotated[str | None, Cookie(alias=COOKIE)]
 
 
@@ -133,12 +143,30 @@ def sign_out(response: Response, db: Db, token: Token = None):
     response.delete_cookie(COOKIE, path="/")
 
 
+def visitor(db: Db, token: Token = None):
+    return token and db.execute(
+        "SELECT u.id, u.name, u.email, u.staff FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = %s AND s.expires_at > now()",
+        (auth.token_hash(token),)).fetchone() or None
+
+
+def member(user: Annotated[dict | None, Depends(visitor, scope="function")]):
+    if not user:
+        raise HTTPException(401, "Sign in first.")
+    return user
+
+
+def door_staff(user: Annotated[dict, Depends(member, scope="function")]):
+    if not user["staff"]:
+        raise HTTPException(403, "Only door staff can check tickets.")
+
+
+Visitor = Annotated[dict | None, Depends(visitor, scope="function")]
+Member = Annotated[dict, Depends(member, scope="function")]
+
+
 @app.get("/api/me")
-def me(db: Db, token: Token = None):
-    user = token and db.execute(
-        "SELECT u.name, u.email FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = %s AND s.expires_at > now()",
-        (auth.token_hash(token),)).fetchone()
-    return user or None
+def me(user: Visitor):
+    return user and {"name": user["name"], "email": user["email"]}
 
 
 # ---- Listings --------------------------------------------------------------
@@ -192,3 +220,165 @@ def show(show_id: int, db: Db):
     if not row:
         raise HTTPException(404, "That show doesn't exist.")
     return row
+
+
+# ---- Booking ---------------------------------------------------------------
+
+class Ask(BaseModel):
+    seats: list[str] = Field(min_length=1, max_length=booking.MAX_SEATS)
+
+
+def as_order(o: dict) -> dict:
+    left = (o["expires_at"] - datetime.now(o["expires_at"].tzinfo)).total_seconds()
+    late = o["state"] == "held" and left <= 0
+    # Seconds left, not a time, because the buyer's clock may be wrong.
+    return {"id": o["id"], "seats": o["seats"], "amount": o["amount"], "state": "expired" if late else o["state"], "expires_in": max(0, left)}
+
+
+def own_order(db, user: dict, order_id: UUID, lock="") -> dict:
+    o = db.execute("SELECT * FROM orders WHERE id = %s AND user_id = %s" + lock, (order_id, user["id"])).fetchone()
+    if not o:
+        raise HTTPException(404, "That order isn't yours, or doesn't exist.")
+    return o
+
+
+def ticket_list(db, order_id) -> list[dict]:
+    rows = db.execute("SELECT id, seat, used_at FROM tickets WHERE order_id = %s ORDER BY id", (order_id,))
+    return [{"seat": t["seat"], "used_at": t["used_at"], "token": booking.token(t["id"])} for t in rows]
+
+
+@app.get("/api/shows/{show_id}/seats")
+def seat_status(show_id: int, db: Db, user: Visitor):
+    """Seats somebody else has, and what you're holding."""
+    # ponytail: every open page asks every few seconds; cache this per show for a second before the week 4 rush.
+    mine = user and booking.live_hold(db, user["id"], show_id)
+    rows = db.execute("SELECT seat FROM show_seats WHERE show_id = %s AND (held_until IS NULL OR held_until > now()) AND order_id IS DISTINCT FROM %s",
+                      (show_id, mine and mine["id"]))
+    return {"taken": [r["seat"] for r in rows], "order": mine and as_order(mine)}
+
+
+@app.post("/api/shows/{show_id}/hold", status_code=201)
+def hold(show_id: int, ask: Ask, db: Db, user: Member):
+    s = db.execute(
+        """SELECT v.model, s.starts_at > now() AND (s.on_sale_at IS NULL OR s.on_sale_at <= now()) AS open
+           FROM shows s JOIN venues v ON v.slug = s.venue WHERE s.id = %s""", (show_id,)).fetchone()
+    if not s:
+        raise HTTPException(404, "That show doesn't exist.")
+    if not s["open"] or not s["model"]:
+        raise HTTPException(409, "Seats for this show aren't on sale.")
+    prices = [r["price"] for r in db.execute("SELECT price FROM seats WHERE model = %s AND seat = ANY(%s)", (s["model"], ask.seats))]
+    if len(prices) != len(ask.seats):
+        raise HTTPException(422, "Pick up to four different seats in this hall.")
+    try:
+        return as_order(booking.hold(db, user["id"], show_id, ask.seats, sum(prices)))
+    except booking.Refused as e:
+        raise HTTPException(409, str(e))
+
+
+@app.get("/api/orders")
+def orders(db: Db, user: Member):
+    rows = db.execute(
+        """SELECT o.*, e.title, e.slug AS event, s.starts_at, v.name AS venue, v.local_name AS venue_local, v.area, c.lang
+           FROM orders o JOIN shows s ON s.id = o.show_id JOIN venues v ON v.slug = s.venue JOIN cities c ON c.slug = v.city JOIN events e ON e.slug = s.event
+           WHERE o.user_id = %s AND o.state IN ('paid', 'refund_due', 'refunded') ORDER BY s.starts_at < now(), abs(extract(epoch FROM s.starts_at - now()))""",
+        (user["id"],)).fetchall()
+    return [as_order(o) | {k: o[k] for k in ("title", "event", "starts_at", "venue", "venue_local", "area", "lang")} | {"tickets": ticket_list(db, o["id"])} for o in rows]
+
+
+@app.get("/api/orders/{order_id}")
+def order(order_id: UUID, db: Db, user: Member):
+    o = as_order(own_order(db, user, order_id))
+    if o["state"] != "held":
+        del o["expires_in"]
+    return o | {"tickets": ticket_list(db, order_id)}
+
+
+@app.delete("/api/orders/{order_id}", status_code=204)
+def let_go(order_id: UUID, db: Db, user: Member):
+    if own_order(db, user, order_id, " FOR UPDATE")["state"] != "held":
+        raise HTTPException(409, "That order is already settled.")
+    booking.release(db, order_id)
+
+
+@app.post("/api/orders/{order_id}/pay")
+def start_payment(order_id: UUID, user: Member):
+    if not pay.KEY_ID:
+        raise HTTPException(503, "Payments aren't set up on this copy of Standpoint yet.")
+    with pool.connection() as db:
+        o = own_order(db, user, order_id)
+    if as_order(o)["state"] != "held":
+        raise HTTPException(409, "Your five minutes ran out. Hold the seats again.")
+    if not (rz := o["razorpay_order"]):
+        try:
+            made = pay.create_order(o["amount"], str(order_id))
+        except pay.Unreachable:
+            raise HTTPException(502, "Razorpay isn't answering. Your seats are still held, so try again.")
+        # Two presses at once make two orders; the first one saved is the only one ever shown.
+        with pool.connection() as db:
+            rz = db.execute("UPDATE orders SET razorpay_order = COALESCE(razorpay_order, %s) WHERE id = %s RETURNING razorpay_order", (made, order_id)).fetchone()["razorpay_order"]
+    return {"key": pay.KEY_ID, "order_id": rz, "amount": o["amount"] * 100, "checkout": pay.CHECKOUT, "expires_in": as_order(o)["expires_in"], "name": user["name"], "email": user["email"]}
+
+
+async def raw_body(request: Request) -> bytes:
+    return await request.body()
+
+
+@app.post("/api/razorpay/webhook")
+def razorpay_webhook(request: Request, body: Annotated[bytes, Depends(raw_body)]):
+    """The only place a seat becomes sold. An error here makes Razorpay send the same thing again."""
+    if not pay.signed(body, request.headers.get("x-razorpay-signature", "")):
+        raise HTTPException(400, "Bad signature.")
+    event = json.loads(body)
+    if event.get("event") not in ("payment.captured", "order.paid"):
+        return {"ok": True}
+    payment = event["payload"]["payment"]["entity"]
+    with pool.connection() as db:
+        owed = booking.settle(db, payment)
+    if owed:
+        try:
+            pay.refund(payment["id"])
+        except pay.Unreachable:
+            raise HTTPException(502, "The refund didn't go through yet.")
+        with pool.connection() as db:
+            booking.refunded(db, payment["id"])
+    return {"ok": True}
+
+
+# ---- At the door -----------------------------------------------------------
+
+def signed_ticket(code: str) -> int:
+    if (ticket := booking.read_token(code)) is None:
+        raise HTTPException(404, "That isn't a Standpoint ticket.")
+    return ticket
+
+
+Ticket = Annotated[int, Depends(signed_ticket)]
+
+
+@app.get("/api/tickets/{code}.svg")
+def ticket_qr(code: str, _: Ticket):
+    """The code is a link, so any phone camera at the door can open it."""
+    svg = segno.make(f"{SITE_URL}/door/{code}", error="m").svg_inline(scale=4, border=0, dark="#1d1413")
+    return Response(svg.replace("<svg ", '<svg xmlns="http://www.w3.org/2000/svg" ', 1), media_type="image/svg+xml", headers={"Cache-Control": "private, max-age=86400"})
+
+
+def at_door(db, ticket: int) -> dict:
+    row = db.execute(
+        """SELECT t.seat, t.used_at, u.name, e.title, s.starts_at, v.name AS venue FROM tickets t JOIN orders o ON o.id = t.order_id JOIN users u ON u.id = o.user_id
+           JOIN shows s ON s.id = o.show_id JOIN venues v ON v.slug = s.venue JOIN events e ON e.slug = s.event WHERE t.id = %s""", (ticket,)).fetchone()
+    if not row:
+        raise HTTPException(404, "That isn't a Standpoint ticket.")
+    return row
+
+
+@app.get("/api/door/{code}", dependencies=[Depends(door_staff, scope="function")])
+def check_ticket(ticket: Ticket, db: Db):
+    return at_door(db, ticket)
+
+
+@app.post("/api/door/{code}", dependencies=[Depends(door_staff, scope="function")])
+def use_ticket(ticket: Ticket, db: Db):
+    if not db.execute("UPDATE tickets SET used_at = now() WHERE id = %s AND used_at IS NULL RETURNING id", (ticket,)).fetchone():
+        at_door(db, ticket)
+        raise HTTPException(409, "This ticket has already been used.")
+    return at_door(db, ticket)

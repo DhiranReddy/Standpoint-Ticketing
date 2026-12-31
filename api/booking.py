@@ -1,0 +1,124 @@
+"""Holds, sales and tickets. Postgres decides who gets a seat; nothing here does.
+
+Locks are always taken in the same order (user, order, seats by name), so buyers wait for each other but never deadlock.
+"""
+import base64
+import hashlib
+import hmac
+import os
+from datetime import timedelta
+
+import psycopg
+
+HOLD = timedelta(minutes=5)
+MAX_SEATS = 4
+TICKET_SECRET = os.environ.get("TICKET_SECRET", "for this machine only").encode()
+
+
+class Refused(Exception):
+    """Why a hold didn't happen, in words for the buyer."""
+
+
+def grab(db, show_id: int, order_id, seats: list[str], until) -> set[str]:
+    """Takes every seat that is free, or already this order's, in one statement. Returns the ones it got.
+
+    clock_timestamp, not now: this may have waited for another buyer since the transaction began.
+    """
+    return {r["seat"] for r in db.execute(
+        """INSERT INTO show_seats (show_id, seat, order_id, held_until)
+           SELECT %s, seat, %s, %s FROM unnest(%s::text[]) AS seat ORDER BY seat
+           ON CONFLICT (show_id, seat) DO UPDATE SET order_id = excluded.order_id, held_until = excluded.held_until
+           WHERE show_seats.held_until <= clock_timestamp() OR (show_seats.order_id = excluded.order_id AND show_seats.held_until IS NOT NULL)
+           RETURNING seat""", (show_id, order_id, until, seats))}
+
+
+def has(db, user_id: int, show_id: int, but=None) -> int:
+    return db.execute(
+        """SELECT count(*) AS n FROM show_seats s JOIN orders o ON o.id = s.order_id
+           WHERE o.user_id = %s AND s.show_id = %s AND o.id IS DISTINCT FROM %s AND (s.held_until IS NULL OR s.held_until > now())""",
+        (user_id, show_id, but)).fetchone()["n"]
+
+
+def live_hold(db, user_id: int, show_id: int):
+    return db.execute("SELECT * FROM orders WHERE user_id = %s AND show_id = %s AND state = 'held' AND expires_at > now()", (user_id, show_id)).fetchone()
+
+
+def hold(db, user_id: int, show_id: int, seats: list[str], amount: int):
+    """All the seats or none. Must run in one transaction, which a refusal rolls back."""
+    db.execute("SELECT 1 FROM users WHERE id = %s FOR UPDATE", (user_id,))
+    old = live_hold(db, user_id, show_id)
+    if old and set(old["seats"]) == set(seats):
+        return old
+    if old:
+        # Swapping: lock everything involved in order before letting go of anything.
+        db.execute("SELECT 1 FROM show_seats WHERE show_id = %s AND seat = ANY(%s) ORDER BY seat FOR UPDATE", (show_id, seats + old["seats"]))
+        release(db, old["id"])
+    sold = has(db, user_id, show_id)
+    if sold + len(seats) > MAX_SEATS:
+        raise Refused(f"You already have {sold} for this show, and four seats is the limit.")
+    order = db.execute(
+        "INSERT INTO orders (user_id, show_id, seats, amount, expires_at) VALUES (%s, %s, %s, %s, clock_timestamp() + %s) RETURNING *",
+        (user_id, show_id, seats, amount, HOLD)).fetchone()
+    try:
+        got = grab(db, show_id, order["id"], seats, order["expires_at"])
+    except psycopg.errors.DeadlockDetected:
+        raise Refused("Those seats are being taken right now. Try again.")
+    lost = [s for s in seats if s not in got]
+    if lost:
+        raise Refused(f"{' and '.join(lost)} {'has' if len(lost) == 1 else 'have'} just been taken. Pick again.")
+    return order
+
+
+def release(db, order_id):
+    db.execute("DELETE FROM show_seats WHERE order_id = %s AND held_until IS NOT NULL", (order_id,))
+    db.execute("UPDATE orders SET state = 'released' WHERE id = %s", (order_id,))
+
+
+def settle(db, payment: dict) -> bool:
+    """Records a captured payment and turns the hold into tickets. True if the money has to go back."""
+    found = db.execute("SELECT id, user_id FROM orders WHERE razorpay_order = %s", (payment["order_id"],)).fetchone()
+    if not found:
+        return False
+    db.execute("SELECT 1 FROM users WHERE id = %s FOR UPDATE", (found["user_id"],))
+    order = db.execute("SELECT * FROM orders WHERE id = %s FOR UPDATE", (found["id"],)).fetchone()
+    new = db.execute("INSERT INTO payments (id, order_id, amount_paise, state) VALUES (%s, %s, %s, 'kept') ON CONFLICT DO NOTHING RETURNING id",
+                     (payment["id"], order["id"], payment["amount"])).fetchone()
+    if not new:
+        return db.execute("SELECT state FROM payments WHERE id = %s", (payment["id"],)).fetchone()["state"] == "refund_due"
+
+    right = payment["currency"] == "INR" and payment["amount"] == order["amount"] * 100 and order["state"] != "paid"
+    if right and has(db, order["user_id"], order["show_id"], order["id"]) + len(order["seats"]) <= MAX_SEATS:
+        try:
+            with db.transaction():
+                if len(grab(db, order["show_id"], order["id"], order["seats"], None)) < len(order["seats"]):
+                    raise Refused
+                db.execute("UPDATE orders SET state = 'paid' WHERE id = %s", (order["id"],))
+                db.execute("INSERT INTO tickets (order_id, seat) SELECT %s, unnest(%s::text[])", (order["id"], order["seats"]))
+            return False
+        except Refused:
+            pass
+    db.execute("UPDATE payments SET state = 'refund_due' WHERE id = %s", (payment["id"],))
+    if order["state"] != "paid":
+        release(db, order["id"])
+        db.execute("UPDATE orders SET state = 'refund_due' WHERE id = %s", (order["id"],))
+    return True
+
+
+def refunded(db, payment_id: str):
+    p = db.execute("UPDATE payments SET state = 'refunded' WHERE id = %s RETURNING order_id", (payment_id,)).fetchone()
+    db.execute("UPDATE orders SET state = 'refunded' WHERE id = %s AND state = 'refund_due'", (p["order_id"],))
+
+
+# ---- Tickets ---------------------------------------------------------------
+
+def token(ticket_id: int) -> str:
+    sig = hmac.new(TICKET_SECRET, str(ticket_id).encode(), hashlib.sha256).digest()[:18]
+    return f"{ticket_id}.{base64.urlsafe_b64encode(sig).decode()}"
+
+
+def read_token(value: str) -> int | None:
+    """The ticket's number, if we signed it."""
+    number = value.partition(".")[0]
+    if not (number.isascii() and number.isdigit() and len(number) < 19):
+        return None
+    return int(number) if hmac.compare_digest(token(int(number)).encode(), value.encode()) else None
