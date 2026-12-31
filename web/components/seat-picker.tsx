@@ -28,7 +28,8 @@ export type Show = {
   city: string;
 };
 
-const MAX_SEATS = 4;
+/** The same limit as MAX_SEATS in api/booking.py, which is the one that counts. */
+const MAX_SEATS = 10;
 const rupees = new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 0 });
 /** How often to ask which seats have gone. */
 const POLL = 3000;
@@ -184,7 +185,7 @@ export default function SeatPicker({ hall, show, status: opening, asked }: Props
     setChoice(picked.includes(id) ? picked.filter((x) => x !== id) : picked.length < MAX_SEATS ? [...picked, id] : picked);
 
   const paper = `transition-colors duration-500 ${seated ? PAPER[seated.section] : "bg-blank"}`;
-  const demo = <p className="mt-3 text-xs">A fictional cinema with test payments. No real money is taken.</p>;
+  const demo = <p className="mt-2 text-xs">A fictional cinema with test payments. No real money is taken.</p>;
 
   const tab = (on: boolean) => `min-h-11 border-b-2 text-base ${on ? "border-ivory text-white" : "border-transparent text-neutral-300 hover:text-white"}`;
 
@@ -263,14 +264,14 @@ export default function SeatPicker({ hall, show, status: opening, asked }: Props
                 onClick={() => toggle(seated.id)}
                 className={`mt-3 min-h-12 w-full px-4 text-lg font-semibold disabled:bg-transparent disabled:text-ink disabled:outline-1 disabled:outline-ink/50 ${isMine ? "outline-2 -outline-offset-2 outline-ink hover:bg-ink/10" : "bg-ink text-white hover:bg-black"}`}
               >
-                {isTaken ? "Already taken" : order ? (isMine ? "Held for you" : "Change seats to take this one") : isMine ? `Give up ${seated.id}` : full ? "Four seats is the limit" : `Take ${seated.id}`}
+                {isTaken ? "Already taken" : order ? (isMine ? "Held for you" : "Change seats to take this one") : isMine ? `Give up ${seated.id}` : full ? `${MAX_SEATS} seats is the limit` : `Take ${seated.id}`}
               </button>
             </>
           ) : (
             <>
               <h2 className="text-3xl leading-none font-bold [font-stretch:80%]">{near ? "Now pick a seat" : "Sit before you book"}</h2>
               <p className="mt-2 leading-snug">
-                {near ? "Drag to move along the rows. Tap a seat to see the screen from it." : "Tap any seat to see the screen from it. Take up to four."}
+                {near ? "Drag to move along the rows. Tap a seat to see the screen from it." : `Tap any seat to see the screen from it. Take up to ${MAX_SEATS}.`}
               </p>
               <ul className="mt-3 flex gap-5 text-sm">
                 {[["Free", "bg-velvet"], ["Taken, folded up", "bg-neutral-700"], ["Yours", "bg-ivory outline-1 outline-ink/40"]].map(([k, c]) => (
@@ -304,6 +305,8 @@ export default function SeatPicker({ hall, show, status: opening, asked }: Props
                 </li>
               ))}
             </ul>
+            {/* Stays in sight however many seats are listed above it. */}
+            <div className={`sticky bottom-0 pb-3 ${paper}`}>
             <p className="flex justify-between pt-2 text-lg font-bold">
               <span>Total</span>
               <span className="tabular-nums">{rupees.format(total)}</span>
@@ -323,6 +326,7 @@ export default function SeatPicker({ hall, show, status: opening, asked }: Props
                 <button type="button" disabled={busy} onClick={letGo} className="mt-1 min-h-11 font-semibold underline underline-offset-4">Change seats</button>
               </>
             )}
+            </div>
             {demo}
           </section>
         )}

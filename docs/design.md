@@ -16,7 +16,7 @@ Real sales or money, resale, real venue names or logos, data scraped from other 
 ## Booking rules
 
 - Postgres decides who holds a seat, in one atomic update. Redis never does.
-- Asking for four seats gives all four or none. Four seats per account per event, where each showing of a film counts as its own event.
+- Asking for several seats gives all of them or none. Ten seats per account per event, where each showing of a film counts as its own event.
 - Holds expire after 5 minutes. An expired hold can be taken at once, even if clean-up is late.
 - Payment is confirmed by the provider's signed webhook, never by the browser. Repeats change nothing.
 - If payment lands after the hold expired and the seat is gone, the buyer is refunded.

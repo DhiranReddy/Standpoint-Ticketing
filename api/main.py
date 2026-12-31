@@ -268,7 +268,7 @@ def hold(show_id: int, ask: Ask, db: Db, user: Member):
         raise HTTPException(409, "Seats for this show aren't on sale.")
     prices = [r["price"] for r in db.execute("SELECT price FROM seats WHERE model = %s AND seat = ANY(%s)", (s["model"], ask.seats))]
     if len(prices) != len(ask.seats):
-        raise HTTPException(422, "Pick up to four different seats in this hall.")
+        raise HTTPException(422, f"Pick up to {booking.MAX_SEATS} different seats in this hall.")
     try:
         return as_order(booking.hold(db, user["id"], show_id, ask.seats, sum(prices)))
     except booking.Refused as e:

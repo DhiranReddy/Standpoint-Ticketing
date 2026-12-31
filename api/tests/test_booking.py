@@ -112,7 +112,7 @@ def test_overlapping_groups_never_share_a_seat(api, show):
     assert len(sold) == len(set(sold)) and set(sold) == taken(api, show)
 
 
-def test_four_seats_or_none(api, show):
+def test_every_seat_or_none(api, show):
     a, b = buyer(1), buyer(2)
     assert hold(api, show, a, "H11").status_code == 201
     r = hold(api, show, b, "H9", "H10", "H11", "H12")
@@ -128,7 +128,7 @@ def test_the_price_comes_from_the_hall(api, show):
 def test_bad_requests_hold_nothing(api, show):
     who = buyer()
     assert hold(api, show, {}, "H11").status_code == 401
-    for bad in ([], ["H1", "H2", "H3", "H4", "H5"], ["H1", "H1"], ["Z99"]):
+    for bad in ([], [f"H{n}" for n in range(1, 12)], ["H1", "H1"], ["Z99"]):
         assert hold(api, show, who, *bad).status_code == 422
     assert hold(api, 999999999, who, "H1").status_code == 404
     with main.pool.connection() as db:
@@ -149,11 +149,12 @@ def test_an_expired_hold_can_be_taken_at_once(api, show):
     assert hold(api, show, b, "H11").status_code == 201
 
 
-def test_four_seats_per_account_per_show(api, show):
-    a = buyer()
-    buy(api, show, a, "H1", "H2", "H3")
-    assert hold(api, show, a, "H4", "H5").status_code == 409
-    assert hold(api, show, a, "H4").status_code == 201
+def test_ten_seats_per_account_per_show(api, show):
+    a, b = buyer(1), buyer(2)
+    assert hold(api, show, b, *[f"G{n}" for n in range(1, 11)]).status_code == 201
+    buy(api, show, a, *[f"H{n}" for n in range(1, 9)])
+    assert hold(api, show, a, "H9", "H10", "H11").status_code == 409
+    assert hold(api, show, a, "H9", "H10").status_code == 201
 
 
 def test_a_new_hold_replaces_the_old_one_and_a_failed_one_keeps_it(api, show):

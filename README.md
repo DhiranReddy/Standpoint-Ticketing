@@ -20,12 +20,12 @@ Standpoint is a seat-booking platform for Indian venues: cinemas first, then cri
 - Tap any seat to fly to it, then drag, pinch or use the arrow keys to look around
 - The house lights fall when you sit, and the film lights the room
 - A view score for every seat, from how wide the screen looks, how far off centre you are, and how much you look up
-- Compare up to four seats by view and price
+- Compare up to ten seats by view and price
 - A flat seat map that works by keyboard and screen reader, and takes over when a device has no 3D
 
 - Accounts, seven cities, and a rolling week of films, cricket and football
 - Showtimes by cinema and day, each opening the hall with that film on its screen
-- Hold up to four seats for five minutes, all or none, with a clock that shows what's left
+- Hold up to ten seats for five minutes, all or none, with a clock that shows what's left
 - Pay through Razorpay's test mode, then get a signed QR ticket for each seat that works once at the door
 - Seats other people take fold up while you watch
 

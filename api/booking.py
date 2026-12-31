@@ -11,7 +11,7 @@ from datetime import timedelta
 import psycopg
 
 HOLD = timedelta(minutes=5)
-MAX_SEATS = 4
+MAX_SEATS = 10
 TICKET_SECRET = os.environ.get("TICKET_SECRET", "for this machine only").encode()
 
 
@@ -55,7 +55,7 @@ def hold(db, user_id: int, show_id: int, seats: list[str], amount: int):
         release(db, old["id"])
     sold = has(db, user_id, show_id)
     if sold + len(seats) > MAX_SEATS:
-        raise Refused(f"You already have {sold} for this show, and four seats is the limit.")
+        raise Refused(f"You already have {sold} for this show, and {MAX_SEATS} seats is the limit.")
     order = db.execute(
         "INSERT INTO orders (user_id, show_id, seats, amount, expires_at) VALUES (%s, %s, %s, %s, clock_timestamp() + %s) RETURNING *",
         (user_id, show_id, seats, amount, HOLD)).fetchone()

@@ -51,7 +51,7 @@ Details: [docs/plan-week-1-cinema.md](docs/plan-week-1-cinema.md)
 - [x] Tables for seats, holds, orders and tickets
 - [x] Ask people to sign in when they hold a seat, then bring them back to it
 - [x] Test first: many buyers grab one seat, exactly one gets it
-- [x] Hold up to four seats for 5 minutes, all or none
+- [x] Hold up to ten seats for 5 minutes, all or none
 - [x] Razorpay test payment, confirmed by signed webhook; repeats change nothing
 - [x] Automatic refund when payment lands after the hold is lost
 - [x] Signed QR ticket that works once
