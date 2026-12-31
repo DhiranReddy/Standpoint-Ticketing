@@ -218,7 +218,7 @@ Each ground is one file in [web/venues](web/venues) that the site and the API bo
 ## Known limits
 
 - The frame rate hasn't been measured on a real mid-range Android phone.
-- Payments have only been tried with the stand-in, not with real Razorpay test keys.
+- Refunds and the webhook have only been tried with the stand-in. Paying has also been tried with real Razorpay test keys.
 - Every cinema uses the same hall.
 - The Delhi cricket ground has at least 19% fewer seats than the published figures, which disagree with each other.
 - The circuit's ground is flat. The real one rises and falls.

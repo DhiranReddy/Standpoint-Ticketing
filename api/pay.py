@@ -3,9 +3,13 @@ import base64
 import hashlib
 import hmac
 import json
+import logging
 import os
 import urllib.error
 import urllib.request
+
+# Uvicorn prints this one.
+log = logging.getLogger("uvicorn.error")
 
 KEY_ID = os.environ.get("RAZORPAY_KEY_ID", "")
 KEY_SECRET = os.environ.get("RAZORPAY_KEY_SECRET", "")
@@ -32,8 +36,11 @@ def call(path: str, body: dict | None = None, **headers: str) -> dict:
         with urllib.request.urlopen(req, timeout=4) as r:
             return json.load(r)
     except urllib.error.HTTPError as e:
-        raise Unreachable(e.read().decode(errors="replace")) from e
+        why = e.read().decode(errors="replace")
+        log.warning("Razorpay refused %s: %s %s", path, e.code, why[:300])
+        raise Unreachable(why) from e
     except (OSError, ValueError) as e:
+        log.warning("Razorpay didn't answer %s: %r", path, e)
         raise Unreachable(str(e)) from e
 
 
