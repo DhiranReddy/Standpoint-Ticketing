@@ -281,3 +281,18 @@ def test_a_ticket_works_once(api, show):
     for forged in (f"{int(ticket) + 1}.{sig}", f"{ticket}.{'A' * len(sig)}", ticket, "x.y"):
         assert api.get(f"/api/door/{forged}", headers=door).status_code == 404
     assert re.fullmatch(r"[\w.-]+", token)
+
+
+def test_the_seat_list_is_shared_for_a_moment_but_your_own_seats_are_always_right(api, show, monkeypatch):
+    main.lists.clear()
+    monkeypatch.setattr(main, "FRESH", 60)
+    first, second, third = buyer(1), buyer(2), buyer(3)
+    hold(api, show, first, "A1")
+    assert taken(api, show, third) == {"A1"}
+    hold(api, show, second, "A2")
+    assert taken(api, show, third) == {"A1"}, "the list is less than a minute old"
+    mine = api.get(f"/api/shows/{show}/seats", headers=first).json()
+    assert mine["taken"] == [] and mine["order"]["seats"] == ["A1"]
+    assert api.get(f"/api/shows/{show}/seats", headers=second).json()["order"]["seats"] == ["A2"]
+    monkeypatch.setattr(main, "FRESH", 0)
+    assert taken(api, show, third) == {"A1", "A2"}

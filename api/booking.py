@@ -10,6 +10,8 @@ from datetime import timedelta
 
 import psycopg
 
+import line
+
 HOLD = timedelta(minutes=5)
 MAX_SEATS = 10
 TICKET_SECRET = os.environ.get("TICKET_SECRET", "for this machine only").encode()
@@ -94,6 +96,7 @@ def settle(db, payment: dict) -> bool:
                     raise Refused
                 db.execute("UPDATE orders SET state = 'paid' WHERE id = %s", (order["id"],))
                 db.execute("INSERT INTO tickets (order_id, seat) SELECT %s, unnest(%s::text[])", (order["id"], order["seats"]))
+                line.leave(db, order["show_id"], order["user_id"])
             return False
         except Refused:
             pass

@@ -2,7 +2,7 @@
 
 See the view from your seat before you book it.
 
-Standpoint is a seat-booking platform for Indian venues: cinemas first, then cricket and football stadiums. You sit in any seat in 3D, compare a few, and pick. The booking engine being built behind it has one job: never sell the same seat twice, even when thousands of people want it at once.
+Standpoint is a seat-booking platform for Indian venues: cinemas first, then cricket and football stadiums. You sit in any seat in 3D, compare a few, and pick. The booking engine behind it has one job: never sell the same seat twice, even when thousands of people want it at once.
 
 ![Choosing a city from railway station boards](docs/images/cities.png)
 
@@ -23,12 +23,13 @@ Standpoint is a seat-booking platform for Indian venues: cinemas first, then cri
 - Compare up to ten seats by view and price
 - A flat seat map that works by keyboard and screen reader, and takes over when a device has no 3D
 
-- A cricket and a football ground in each of the seven cities, up to 67,000 seats, with stands, tiers, roofs and streets that follow real ones. Pick a stand, then a block, then a seat, and see how far off the pitch is and when the sun leaves you. [What's measured and what's estimated](docs/grounds.md)
+- A cricket and a football ground in each of the seven cities, up to 67,000 seats, with stands, tiers, roofs and streets that follow real ones. Pick a stand to see all of it, then a block, then a seat, and see how far off the pitch is and when the sun leaves you. [What's measured and what's estimated](docs/grounds.md)
 - Accounts, seven cities, and a rolling week of films, with cricket and football fixtures in every city
 - Showtimes by cinema and day, each opening the hall with that film on its screen
 - Hold up to ten seats for five minutes, all or none, with a clock that shows what's left
 - Pay through Razorpay's test mode, then get a signed QR ticket for each seat that works once at the door
 - Seats other people take fold up while you watch
+- When a sale is busy, a waiting line in arrival order that shows your number. [5,000 simulated buyers rushed one match](docs/rush.md): no seat sold twice, and 95% of holds answered within 6 ms on one laptop
 - With a free TMDB key: every film TMDB lists in Indian theatres now, with each city's own language first and a language filter, their pictures on the hall's screen, and their trailers from your seat
 
 Payments are test payments, so no real money moves. Every venue name and team is fictional, and so is every showtime. The films are real if you add a TMDB key, and made up if you don't. Stadium map data © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors.
@@ -161,7 +162,7 @@ Each ground is one file in [web/venues](web/venues) that the site and the API bo
 1. ~~Cinema in 3D~~
 2. ~~Cinema booking: seat holds, test payments, QR tickets, live seat status~~
 3. ~~Cricket stadiums in all seven cities~~
-4. The rush: a waiting queue and a 5,000-buyer test, results published
+4. ~~The rush: a waiting line and a 5,000-buyer test, [results published](docs/rush.md)~~
 5. ~~Football stadiums on the same engine~~
 6. Launch
 

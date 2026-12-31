@@ -108,3 +108,21 @@ CREATE TABLE IF NOT EXISTS tickets (
   used_at timestamptz,
   UNIQUE (order_id, seat)
 );
+
+-- ---- The rush ----
+-- One waiting line per show. Everyone up to number let_in has been called.
+CREATE TABLE IF NOT EXISTS lines (
+  show_id bigint PRIMARY KEY REFERENCES shows ON DELETE CASCADE,
+  last bigint NOT NULL DEFAULT 0,
+  let_in bigint NOT NULL DEFAULT 0,
+  moved_at timestamptz NOT NULL DEFAULT '-infinity'
+);
+CREATE TABLE IF NOT EXISTS line (
+  show_id bigint NOT NULL REFERENCES lines ON DELETE CASCADE,
+  user_id bigint NOT NULL REFERENCES users ON DELETE CASCADE,
+  place bigint NOT NULL,
+  let_in_at timestamptz,
+  seen_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (show_id, user_id),
+  UNIQUE (show_id, place)
+);

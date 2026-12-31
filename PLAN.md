@@ -4,7 +4,7 @@
 
 **Goal:** a seat-booking platform for Indian venues where you see the view from any seat in 3D, then buy it in a sale that never sells one seat twice.
 
-**Status:** weeks 1 and 2 of 6 are done. Every city's cricket and football ground is open; what's left of week 3 is the phone frame rate. The goals, limits and booking rules are in [docs/design.md](docs/design.md).
+**Status:** weeks 1, 2, 4 and 5 of 6 are done. What's left of week 3 is the phone frame rate, then week 6 is the launch. The goals, limits and booking rules are in [docs/design.md](docs/design.md).
 
 ## Week 1: cinema in 3D (done)
 
@@ -75,15 +75,16 @@ Details: [docs/plan-week-1-cinema.md](docs/plan-week-1-cinema.md)
 - [ ] Stay above 30 frames per second on a mid-range Android phone
 - [x] Distance to the pitch, and shade at match time from sun position and roof
 - [x] Stand, then block, then seat navigation
+- [x] Opening a stand shows all of it, and opening a block shows every row
 
 Sources and estimates for each ground: [docs/grounds.md](docs/grounds.md)
 
-## Week 4: the rush
+## Week 4: the rush (done)
 
-- [ ] Waiting queue in arrival order with a visible position
-- [ ] 5,000 simulated buyers on one match with k6
-- [ ] Pass: no seat sold twice, and 95% of holds answered within 300 ms
-- [ ] Publish the results, including what broke
+- [x] Waiting queue in arrival order with a visible position
+- [x] 5,000 simulated buyers on one match with k6
+- [x] Pass: no seat sold twice, and 95% of holds answered within 300 ms
+- [x] Publish the results, including what broke: [docs/rush.md](docs/rush.md)
 
 ## Week 5: football stadium
 

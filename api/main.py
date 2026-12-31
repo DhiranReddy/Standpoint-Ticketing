@@ -1,3 +1,4 @@
+import asyncio
 import json
 import logging
 import os
@@ -6,12 +7,15 @@ from contextlib import asynccontextmanager
 from datetime import date, datetime, timedelta
 from pathlib import Path
 from threading import Lock, Thread
+from time import monotonic
 from typing import Annotated, Literal
 from uuid import UUID
 
 import psycopg
 import segno
 from fastapi import Cookie, Depends, FastAPI, HTTPException, Request, Response
+from fastapi.concurrency import contextmanager_in_threadpool
+from fastapi.encoders import jsonable_encoder
 from psycopg.rows import dict_row
 from psycopg_pool import ConnectionPool
 from pydantic import BaseModel, Field, field_validator
@@ -20,6 +24,7 @@ import auth
 import booking
 import catalogue
 import films
+import line
 import pay
 
 DATABASE_URL = os.environ.get("DATABASE_URL", "postgresql://standpoint:standpoint@localhost:5433/standpoint")
@@ -31,7 +36,10 @@ TRIES, WINDOW = 8, timedelta(minutes=15)
 if SECURE and "TICKET_SECRET" not in os.environ:
     raise RuntimeError("Set TICKET_SECRET to a long random value, or anyone could print tickets")
 
-pool = ConnectionPool(DATABASE_URL, open=False, min_size=1, max_size=10, kwargs={"row_factory": dict_row})
+CONNECTIONS = 12
+pool = ConnectionPool(DATABASE_URL, open=False, min_size=1, max_size=CONNECTIONS, kwargs={"row_factory": dict_row})
+# A few connections stay free for sign-ins and payments, which take their own.
+turns = asyncio.Semaphore(CONNECTIONS - 4)
 filled: date | None = None
 filling = Lock()
 
@@ -87,8 +95,9 @@ app = FastAPI(title="Standpoint", lifespan=lifespan)
 
 
 # Commits before the answer is sent, so nobody is told about a seat they didn't get.
-def connection():
-    with pool.connection() as db:
+async def connection():
+    # Waits here, not in a thread: once every thread waits for a connection, the requests that have one can't get a thread to finish.
+    async with turns, contextmanager_in_threadpool(pool.connection()) as db:
         yield db
 
 
@@ -175,13 +184,13 @@ def visitor(db: Db, token: Token = None):
         (auth.token_hash(token),)).fetchone() or None
 
 
-def member(user: Annotated[dict | None, Depends(visitor, scope="function")]):
+async def member(user: Annotated[dict | None, Depends(visitor, scope="function")]):
     if not user:
         raise HTTPException(401, "Sign in first.")
     return user
 
 
-def door_staff(user: Annotated[dict, Depends(member, scope="function")]):
+async def door_staff(user: Annotated[dict, Depends(member, scope="function")]):
     if not user["staff"]:
         raise HTTPException(403, "Only door staff can check tickets.")
 
@@ -277,18 +286,42 @@ def ticket_list(db, order_id) -> list[dict]:
     return [{"seat": t["seat"], "used_at": t["used_at"], "token": booking.token(t["id"])} for t in rows]
 
 
+# Every open page asks for this list every few seconds, and in a sold-out ground it has thousands of names.
+FRESH = 1.0
+lists: dict[int, tuple[float, list[str], str]] = {}
+listing = Lock()
+
+
+def taken_seats(db, show_id: int) -> tuple[list[str], str]:
+    """Every seat somebody has, and the same as JSON. Up to a second old, which is safe: only a hold decides who gets a seat."""
+    at, seats, text = lists.get(show_id, (float("-inf"), [], ""))
+    if monotonic() - at < FRESH:
+        return seats, text
+    # ponytail: one lock for all shows; a lock each if two big sales ever run together.
+    with listing:
+        at, seats, text = lists.get(show_id, (float("-inf"), [], ""))
+        if monotonic() - at >= FRESH:
+            now = monotonic()
+            seats = [r["seat"] for r in db.execute("SELECT seat FROM show_seats WHERE show_id = %s AND (held_until IS NULL OR held_until > now())", (show_id,))]
+            text = json.dumps(seats)
+            lists[show_id] = (now, seats, text)
+        return seats, text
+
+
 @app.get("/api/shows/{show_id}/seats")
 def seat_status(show_id: int, db: Db, user: Visitor):
     """Seats somebody else has, and what you're holding."""
-    # ponytail: every open page asks every few seconds; cache this per show for a second before the week 4 rush.
+    if user:
+        line.seen(db, show_id, user["id"])
     mine = user and booking.live_hold(db, user["id"], show_id)
-    rows = db.execute("SELECT seat FROM show_seats WHERE show_id = %s AND (held_until IS NULL OR held_until > now()) AND order_id IS DISTINCT FROM %s",
-                      (show_id, mine and mine["id"]))
-    return {"taken": [r["seat"] for r in rows], "order": mine and as_order(mine)}
+    seats, text = taken_seats(db, show_id)
+    if mine:
+        text = json.dumps([s for s in seats if s not in mine["seats"]])
+    # Written by hand, because FastAPI would check all the names one by one.
+    return Response(f'{{"taken": {text}, "order": {json.dumps(jsonable_encoder(mine and as_order(mine)))}}}', media_type="application/json")
 
 
-@app.post("/api/shows/{show_id}/hold", status_code=201)
-def hold(show_id: int, ask: Ask, db: Db, user: Member):
+def model_on_sale(db, show_id: int) -> str:
     s = db.execute(
         """SELECT v.model, s.starts_at > now() AND (s.on_sale_at IS NULL OR s.on_sale_at <= now()) AS open
            FROM shows s JOIN venues v ON v.slug = s.venue WHERE s.id = %s""", (show_id,)).fetchone()
@@ -296,7 +329,26 @@ def hold(show_id: int, ask: Ask, db: Db, user: Member):
         raise HTTPException(404, "That show doesn't exist.")
     if not s["open"] or not s["model"]:
         raise HTTPException(409, "Seats for this show aren't on sale.")
-    prices = [r["price"] for r in db.execute("SELECT price FROM seats WHERE model = %s AND seat = ANY(%s)", (s["model"], ask.seats))]
+    return s["model"]
+
+
+@app.post("/api/shows/{show_id}/line")
+def join_line(show_id: int, db: Db, user: Member):
+    """Joins the line, or says how far you've come. Waiting is null once it's your turn."""
+    model_on_sale(db, show_id)
+    waiting = line.join(db, show_id, user["id"])
+    return {"waiting": waiting} | ({"again": line.again(waiting)} if waiting else {})
+
+
+@app.post("/api/shows/{show_id}/hold", status_code=201)
+def hold(show_id: int, ask: Ask, db: Db, user: Member):
+    model = model_on_sale(db, show_id)
+    waiting = line.join(db, show_id, user["id"])
+    # Lets go of the line before waiting for any seat.
+    db.commit()
+    if waiting:
+        raise HTTPException(429, f"There's a line for this show, and you're number {waiting}. Hold seats when it's your turn.")
+    prices = [r["price"] for r in db.execute("SELECT price FROM seats WHERE model = %s AND seat = ANY(%s)", (model, ask.seats))]
     if len(prices) != len(ask.seats):
         raise HTTPException(422, f"Pick up to {booking.MAX_SEATS} different seats in this hall.")
     try:

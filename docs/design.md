@@ -15,7 +15,7 @@ Real sales or money, resale, real venue names or logos, data scraped from other 
 
 ## Booking rules
 
-- Postgres decides who holds a seat, in one atomic update. Redis never does.
+- Postgres decides who holds a seat, in one atomic update. Nothing else does.
 - Asking for several seats gives all of them or none. Ten seats per account per event, where each showing of a film counts as its own event.
 - Holds expire after 5 minutes. An expired hold can be taken at once, even if clean-up is late.
 - Payment is confirmed by the provider's signed webhook, never by the browser. Repeats change nothing.
@@ -25,7 +25,7 @@ Real sales or money, resale, real venue names or logos, data scraped from other 
 
 ## Stack
 
-Next.js, React Three Fiber, FastAPI, Postgres, Redis, Razorpay test mode, k6.
+Next.js, React Three Fiber, FastAPI, Postgres, Razorpay test mode, k6. The waiting line was going to use Redis, but Postgres turned out to be [fast enough](rush.md).
 
 ## Build order
 
