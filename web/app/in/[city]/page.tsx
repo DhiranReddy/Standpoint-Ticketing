@@ -21,11 +21,16 @@ export default async function InCity({ params, searchParams }: PageProps<"/in/[c
   const asked = one(q.kind);
   const kind: Kind = asked === "cricket" || asked === "football" ? asked : "movie";
   const day = /^\d{4}-\d{2}-\d{2}$/.test(one(q.day) ?? "") ? one(q.day) : undefined;
-  const [{ city, kinds, days, day: open, events }, user] = await Promise.all([getListings(slug, kind, day), getUser()]);
+  const [{ city, kinds, days, day: open, events: all }, user] = await Promise.all([getListings(slug, kind, day), getUser()]);
+  // In the order the films come, so the city's own language leads.
+  const languages = kind === "movie" ? Map.groupBy(all.filter((e) => e.language), (e) => e.language!) : new Map<string, Listed[]>();
+  const language = one(q.language);
+  const events = language ? (languages.get(language) ?? []) : all;
+  const link = (d?: string, l?: string) => `/in/${city.slug}?${new URLSearchParams({ kind: "movie", ...(d && { day: d }), ...(l && { language: l }) })}`;
 
   return (
     <>
-      <TopBar user={user} city={city} here={`/in/${city.slug}?kind=${kind}`} />
+      <TopBar user={user} city={city} here={kind === "movie" ? link(day, language) : `/in/${city.slug}?kind=${kind}`} />
       <main className="mx-auto max-w-6xl px-4 pt-4 pb-20 md:px-8 md:pt-8">
         <h1 className="sr-only">{KINDS[kind]} in {city.name}</h1>
         <nav aria-label="What to watch" className="flex gap-6 md:gap-8">
@@ -46,7 +51,7 @@ export default async function InCity({ params, searchParams }: PageProps<"/in/[c
             {days.map((d) => (
               <Link
                 key={d}
-                href={`/in/${city.slug}?kind=movie&day=${d}`}
+                href={link(d, language)}
                 scroll={false}
                 aria-current={d === open ? "date" : undefined}
                 className={`-mb-px flex min-h-12 shrink-0 items-center border-b-2 px-3 first:pl-0 ${d === open ? "border-ivory text-white" : "border-transparent text-neutral-300 hover:text-white"}`}
@@ -57,7 +62,25 @@ export default async function InCity({ params, searchParams }: PageProps<"/in/[c
           </nav>
         )}
 
-        {events.length === 0 && <p className="mt-10 text-lg">Nothing is listed here yet. Try another day or <Link className="underline underline-offset-4" href="/cities">another city</Link>.</p>}
+        {languages.size > 1 && (
+          <nav aria-label="Language" className="-mx-4 flex gap-x-5 overflow-x-auto px-4 pt-3 [scrollbar-width:none] md:mx-0 md:flex-wrap md:px-0">
+            {[["", all.length] as const, ...[...languages].map(([l, films]) => [l, films.length] as const)].map(([l, n]) => (
+              <Link
+                key={l}
+                href={link(open ?? undefined, l)}
+                scroll={false}
+                aria-current={l === (language ?? "") ? "true" : undefined}
+                className={`flex min-h-11 shrink-0 items-center gap-1.5 border-b-2 ${l === (language ?? "") ? "border-ivory text-white" : "border-transparent text-neutral-300 hover:text-white"}`}
+              >
+                {l || "All"} <span className="text-sm text-neutral-400 tabular-nums">{n}</span>
+              </Link>
+            ))}
+          </nav>
+        )}
+
+        {language && events.length === 0 ? (
+          <p className="mt-10 text-lg">No {language} films on this day. <Link className="underline underline-offset-4" href={link(open ?? undefined)}>See them all</Link>.</p>
+        ) : events.length === 0 && <p className="mt-10 text-lg">Nothing is listed here yet. Try another day or <Link className="underline underline-offset-4" href="/cities">another city</Link>.</p>}
         <ul>{events.map((e, i) => <li key={e.slug}>{e.kind === "movie" ? <Film film={e} first={i === 0} /> : <Match match={e} />}</li>)}</ul>
         {events.some((e) => e.poster) && (
           <p className="mt-10 max-w-prose text-sm text-neutral-300">

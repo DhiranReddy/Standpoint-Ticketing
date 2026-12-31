@@ -1,10 +1,11 @@
 import json
+import logging
 import os
 import re
 from contextlib import asynccontextmanager
 from datetime import date, datetime, timedelta
 from pathlib import Path
-from threading import Lock
+from threading import Lock, Thread
 from typing import Annotated, Literal
 from uuid import UUID
 
@@ -44,16 +45,33 @@ def fill_week(db):
     global filled
     if filled == today():
         return
-    # ponytail: the day's first visitor waits a few seconds for TMDB; move this to a timer if that ever matters.
     with filling:
         if filled != today():
-            catalogue.add_shows(db, today(), films.save(db, films.in_theatres()))
+            catalogue.add_shows(db, today(), films.known(db))
             filled = today()
+            if films.KEY:
+                Thread(target=refresh_films, daemon=True).start()
+
+
+def refresh_films():
+    """Asks TMDB once a day what's in theatres. Takes about 20 seconds, so visitors see yesterday's list meanwhile."""
+    try:
+        with pool.connection() as db:
+            if films.asked_today(db):
+                return
+        if found := films.in_theatres():
+            with pool.connection() as db:
+                db.execute("SELECT pg_advisory_xact_lock(7321)")
+                films.save(db, found)
+                catalogue.add_shows(db, today(), films.known(db))
+    except psycopg.Error:
+        logging.getLogger("uvicorn.error").exception("The film list wasn't saved")
 
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     pool.open(wait=True, timeout=30)
+    films.stopping.clear()
     with pool.connection() as db:
         # Only one worker at a time may create tables.
         db.execute("SELECT pg_advisory_xact_lock(7321)")
@@ -61,6 +79,7 @@ async def lifespan(_: FastAPI):
         catalogue.seed(db)
         fill_week(db)
     yield
+    films.stopping.set()
     pool.close()
 
 
@@ -200,19 +219,23 @@ def listings(city: str, db: Db, kind: Literal["movie", "cricket", "football"] = 
         day = day if day in days else (days[0] if days else None)
     rows = db.execute(
         """SELECT s.id, s.starts_at, s.format, s.price_from, s.on_sale_at, v.slug AS venue_slug, v.name AS venue, v.area,
-                  e.slug, e.kind, e.title, e.local_title, e.language, e.certificate, e.minutes, e.genre, e.about, e.poster
+                  e.slug, e.kind, e.title, e.local_title, e.language, e.certificate, e.minutes, e.genre, e.about, e.poster, e.popularity
            FROM shows s JOIN venues v ON v.slug = s.venue JOIN events e ON e.slug = s.event
            WHERE v.city = %(city)s AND e.kind = %(kind)s AND s.starts_at > now()
              AND (%(day)s::date IS NULL OR (s.starts_at AT TIME ZONE 'Asia/Kolkata')::date = %(day)s)
            ORDER BY e.slug, v.name, s.starts_at""",
         {"city": city, "kind": kind, "day": day if kind == "movie" else None}).fetchall()
+    local = catalogue.LOCAL.get(city, ())
+    # Local films first, then the most popular.
+    rows.sort(key=lambda r: (r["language"] not in local, -r["popularity"]))
     events: dict[str, dict] = {}
     for r in rows:
         e = events.setdefault(r["slug"], {k: r[k] for k in ("slug", "kind", "title", "local_title", "language", "certificate", "minutes", "genre", "about", "poster")} | {"venues": {}})
         v = e["venues"].setdefault(r["venue_slug"], {"name": r["venue"], "area": r["area"], "shows": []})
         v["shows"].append({k: r[k] for k in ("id", "starts_at", "format", "price_from", "on_sale_at")})
     out = [e | {"venues": list(e["venues"].values())} for e in events.values()]
-    out.sort(key=lambda e: e["venues"][0]["shows"][0]["starts_at"] if kind != "movie" else -sum(len(v["shows"]) for v in e["venues"]))
+    if kind != "movie":
+        out.sort(key=lambda e: e["venues"][0]["shows"][0]["starts_at"])
     order = ["movie", "cricket", "football"]
     return {"city": place, "kinds": sorted(kinds, key=order.index), "days": days, "day": day, "events": out}
 

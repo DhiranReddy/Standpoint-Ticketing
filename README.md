@@ -23,12 +23,12 @@ Standpoint is a seat-booking platform for Indian venues: cinemas first, then cri
 - Compare up to ten seats by view and price
 - A flat seat map that works by keyboard and screen reader, and takes over when a device has no 3D
 
-- Accounts, seven cities, and a rolling week of films, cricket and football
+- Accounts, seven cities, and a rolling week of films, with cricket and football fixtures in every city
 - Showtimes by cinema and day, each opening the hall with that film on its screen
 - Hold up to ten seats for five minutes, all or none, with a clock that shows what's left
 - Pay through Razorpay's test mode, then get a signed QR ticket for each seat that works once at the door
 - Seats other people take fold up while you watch
-- With a free TMDB key: the films in Indian theatres now, their pictures on the hall's screen, and their trailers from your seat
+- With a free TMDB key: every film TMDB lists in Indian theatres now, with each city's own language first and a language filter, their pictures on the hall's screen, and their trailers from your seat
 
 Payments are test payments, so no real money moves. Every venue and team is fictional, and so is every showtime. The films are real if you add a TMDB key, and made up if you don't. Matches are listed but can't be opened until their stadiums are built.
 

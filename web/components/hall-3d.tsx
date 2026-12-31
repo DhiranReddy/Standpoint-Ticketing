@@ -84,17 +84,41 @@ const SHOT = 9;
 /** Films with footage. The rest show stills that drift slowly. */
 const FOOTAGE: Record<string, string> = { "salt-coast": "/venues/film.mp4" };
 
-function usePicture(media: string, stills: string[]) {
+/** An upright poster shown whole on a wide screen, over a dim blur of itself. */
+function mount(poster: HTMLImageElement, shape: number) {
+  const [canvas, small] = [document.createElement("canvas"), document.createElement("canvas")];
+  Object.assign(canvas, { width: 1920, height: Math.round(1920 / shape) });
+  Object.assign(small, { width: 24, height: Math.round(24 / shape) });
+  const { naturalWidth: w, naturalHeight: h } = poster;
+  // Drawn tiny and scaled back up: the canvas blur filter is missing in older Safari.
+  small.getContext("2d")!.drawImage(poster, 0, (h - w / shape) / 2, w, w / shape, 0, 0, small.width, small.height);
+  const g = canvas.getContext("2d")!;
+  g.imageSmoothingQuality = "high";
+  g.fillRect(0, 0, canvas.width, canvas.height);
+  g.globalAlpha = 0.6;
+  g.drawImage(small, 0, 0, canvas.width, canvas.height);
+  g.globalAlpha = 1;
+  const wide = (canvas.height * w) / h;
+  g.drawImage(poster, (canvas.width - wide) / 2, 0, wide, canvas.height);
+  return canvas;
+}
+
+function usePicture(media: string, stills: string[], shape: number) {
   const picture = useMemo(() => {
     const footage = FOOTAGE[media];
     if (!footage) {
       const shots = stills.map((src) => {
         const image = new Image();
         image.src = src;
-        const map = new THREE.Texture(image);
+        const map = new THREE.Texture<HTMLImageElement | HTMLCanvasElement>(image);
         map.colorSpace = THREE.SRGBColorSpace;
-        image.onload = () => (map.needsUpdate = true);
-        return { map, source: image, ready: () => image.complete && image.naturalWidth > 0 };
+        const shot = { map, source: image as HTMLImageElement | HTMLCanvasElement, ready: () => map.version > 0 };
+        image.onload = () => {
+          if (image.naturalHeight > image.naturalWidth) shot.source = mount(image, shape);
+          map.image = shot.source;
+          map.needsUpdate = true;
+        };
+        return shot;
       });
       return { shots, video: null };
     }
@@ -103,7 +127,7 @@ function usePicture(media: string, stills: string[]) {
     const map = new THREE.VideoTexture(video);
     map.colorSpace = THREE.SRGBColorSpace;
     return { shots: [{ map, source: video, ready: () => video.readyState >= 2 }], video };
-  }, [media, stills]);
+  }, [media, stills, shape]);
   useEffect(() => {
     const { video } = picture;
     if (!video) return;
@@ -116,7 +140,7 @@ function usePicture(media: string, stills: string[]) {
 
 function Film({ hall, media, stills }: Pick<Props, "hall" | "media" | "stills">) {
   const { width, height, bottom } = hall.screen;
-  const picture = usePicture(media, stills);
+  const picture = usePicture(media, stills, width / height);
   const material = useRef<THREE.MeshBasicMaterial>(null!);
   const still = useMemo(() => reducedMotion(), []);
   const geometry = useMemo(() => {

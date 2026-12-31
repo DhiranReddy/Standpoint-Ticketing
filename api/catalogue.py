@@ -2,6 +2,7 @@
 import json
 from datetime import date, datetime, time, timedelta
 from pathlib import Path
+from random import Random
 from zoneinfo import ZoneInfo
 
 IST = ZoneInfo("Asia/Kolkata")
@@ -16,6 +17,12 @@ CITIES = [
     ("kolkata", "Kolkata", "কলকাতা", "bn"),
     ("kochi", "Kochi", "കൊച്ചി", "ml"),
 ]
+
+# Films in these languages come first in each city and get more shows.
+LOCAL = {
+    "bengaluru": {"Kannada"}, "hyderabad": {"Telugu"}, "chennai": {"Tamil"}, "mumbai": {"Marathi", "Hindi"},
+    "delhi": {"Hindi", "Punjabi"}, "kolkata": {"Bengali"}, "kochi": {"Malayalam"},
+}
 
 # slug, city, name, local name, area, kind, 3D model
 VENUES = [
@@ -42,6 +49,17 @@ VENUES = [
     ("bidhan-ground", "kolkata", "Bidhan Ground", None, "Salt Lake", "football", None),
     ("backwater-talkies", "kochi", "Backwater Talkies", None, "Fort Kochi", "cinema", "cinema"),
     ("palarivattom-screens", "kochi", "Palm Screens", None, "Palarivattom", "cinema", "cinema"),
+    ("golconda-screens", "hyderabad", "Golconda Screens", None, "Gachibowli", "cinema", "cinema"),
+    ("musi-ground", "hyderabad", "Musi Ground", None, "Gachibowli", "football", None),
+    ("kapali-talkies", "chennai", "Kapali Talkies", None, "Mylapore", "cinema", "cinema"),
+    ("kotturpuram-ground", "chennai", "Kotturpuram Ground", None, "Kotturpuram", "football", None),
+    ("lakefront-screens", "mumbai", "Lakefront Screens", None, "Powai", "cinema", "cinema"),
+    ("seaface-ground", "mumbai", "Seaface Ground", None, "Andheri East", "football", None),
+    ("papankala-screens", "delhi", "Papankala Screens", None, "Dwarka", "cinema", "cinema"),
+    ("yamuna-ground", "delhi", "Yamuna Ground", None, "Dwarka", "football", None),
+    ("bridge-talkies", "kolkata", "Bridge Talkies", None, "Howrah", "cinema", "cinema"),
+    ("marine-screens", "kochi", "Marine Screens", None, "Marine Drive", "cinema", "cinema"),
+    ("periyar-oval", "kochi", "Periyar Oval", None, "Kakkanad", "cricket", None),
     ("vembanad-ground", "kochi", "Vembanad Ground", None, "Kaloor", "football", None),
 ]
 
@@ -54,24 +72,41 @@ FILMS = [
     ("kite-season", "Kite Season", "గాలిపటం", "Telugu", "U", 109, "Family", "Three children, one rooftop and a string that must not be cut."),
 ]
 
-# slug, kind, title, about
-MATCHES = [
-    ("cricket-bengaluru-chennai", "cricket", "Bengaluru Herons v Chennai Tides", "Southern Twenty20 Cup", "garden-city-oval", 9, time(19, 30), 600),
-    ("cricket-bengaluru-mumbai", "cricket", "Bengaluru Herons v Mumbai Harbour", "Southern Twenty20 Cup", "garden-city-oval", 16, time(15, 30), 750),
-    ("cricket-hyderabad-delhi", "cricket", "Hyderabad Pearls v Delhi Rooks", "Southern Twenty20 Cup", "deccan-oval", 11, time(19, 30), 500),
-    ("cricket-chennai-hyderabad", "cricket", "Chennai Tides v Hyderabad Pearls", "Southern Twenty20 Cup", "coromandel-oval", 14, time(19, 30), 600),
-    ("cricket-mumbai-kolkata", "cricket", "Mumbai Harbour v Kolkata Lanterns", "Southern Twenty20 Cup", "western-oval", 10, time(19, 30), 800),
-    ("cricket-delhi-bengaluru", "cricket", "Delhi Rooks v Bengaluru Herons", "Southern Twenty20 Cup", "yamuna-oval", 12, time(15, 30), 650),
-    ("cricket-kolkata-delhi", "cricket", "Kolkata Lanterns v Delhi Rooks", "Southern Twenty20 Cup", "maidan-oval", 15, time(19, 30), 550),
-    ("football-bengaluru-kochi", "football", "Ulsoor United v Kochi Mariners", "Coastal League", "ulsoor-arena", 8, time(19, 0), 300),
-    ("football-kolkata-bengaluru", "football", "Maidan Athletic v Ulsoor United", "Coastal League", "bidhan-ground", 13, time(17, 30), 350),
-    ("football-kochi-kolkata", "football", "Kochi Mariners v Maidan Athletic", "Coastal League", "vembanad-ground", 11, time(19, 0), 300),
-]
+# city: cricket team and ground, football team and ground
+TEAMS = {
+    "bengaluru": ("Bengaluru Herons", "garden-city-oval", "Ulsoor United", "ulsoor-arena"),
+    "hyderabad": ("Hyderabad Pearls", "deccan-oval", "Musi Rovers", "musi-ground"),
+    "chennai": ("Chennai Tides", "coromandel-oval", "Coromandel Albion", "kotturpuram-ground"),
+    "mumbai": ("Mumbai Harbour", "western-oval", "Seaface Athletic", "seaface-ground"),
+    "delhi": ("Delhi Rooks", "yamuna-oval", "Yamuna Wanderers", "yamuna-ground"),
+    "kolkata": ("Kolkata Lanterns", "maidan-oval", "Maidan Athletic", "bidhan-ground"),
+    "kochi": ("Kochi Monsoon", "periyar-oval", "Kochi Mariners", "vembanad-ground"),
+}
+
+
+def fixtures():
+    """Everyone hosts everyone once, a round a week, and nobody plays twice in a day.
+
+    slug, kind, title, about, ground, days ahead, time, price
+    """
+    cities = list(TEAMS)
+    for kind, cup, at, times, price in (("cricket", "Southern Twenty20 Cup", 0, (time(19, 30), time(15, 30)), 500), ("football", "Coastal League", 2, (time(19, 0), time(17, 30)), 300)):
+        for h, home in enumerate(cities):
+            for week in range(1, len(cities)):
+                away = cities[(h + week) % len(cities)]
+                yield (f"{kind}-{home}-{away}", kind, f"{TEAMS[home][at]} v {TEAMS[away][at]}", cup, TEAMS[home][at + 1],
+                       7 * week + 1 + (2 * h + week) % 7, times[(h + week) % 2], price + 50 * (h % 5))
+
+
+MATCHES = list(fixtures())
+
+SLOTS = [time(10, 15), time(13, 30), time(16, 45), time(19, 30), time(22, 30)]
+# Screens in a cinema start five minutes apart, and the last one still begins before midnight.
+SCREENS, GAP = 18, timedelta(minutes=5)
 
 # The halls the web app draws. In the container they sit beside this file.
 HALLS = next(p for p in (Path(__file__).with_name("venues"), Path(__file__).parents[1] / "web/venues") if p.is_dir())
 
-SLOTS = [time(10, 15), time(13, 30), time(16, 45), time(19, 30), time(22, 30)]
 
 
 def hall_seats(model: str):
@@ -93,29 +128,38 @@ def seed(db):
     cur.executemany("INSERT INTO seats VALUES (%s, %s, %s, %s) ON CONFLICT (model, seat) DO UPDATE SET section = excluded.section, price = excluded.price", list(hall_seats("cinema")))
 
 
-def add_shows(db, today: date, real: list[str] = ()):
-    """Fills in the coming week, with the real films if there are any.
+def add_shows(db, today: date, real: list[tuple[str, str]] = ()):
+    """Fills in the coming week: every film at least once a day in every city, and the popular and local ones more.
 
-    Shows already listed stay as they are, except that a real film replaces a made-up one nobody has booked.
+    `real` is (slug, language), most popular first. Shows already listed never change, except that real films
+    clear out made-up ones nobody has booked. A film that joins later gets a show on each day already filled.
     """
-    films = real or [f[0] for f in FILMS]
-    cinemas = [v[0] for v in VENUES if v[5] == "cinema"]
+    films = list(real) or [(f[0], f[3]) for f in FILMS]
+    if real:
+        db.execute("""DELETE FROM shows s USING events e WHERE e.slug = s.event AND e.kind = 'movie' AND e.slug NOT LIKE 'tmdb-%' AND s.starts_at > now()
+                      AND NOT EXISTS (SELECT 1 FROM orders WHERE show_id = s.id)""")
+    playing: dict[tuple, set] = {}
+    used = set()
+    for r in db.execute("""SELECT s.event, s.venue, s.starts_at, v.city, (s.starts_at AT TIME ZONE 'Asia/Kolkata')::date AS day
+                           FROM shows s JOIN venues v ON v.slug = s.venue WHERE v.kind = 'cinema' AND s.starts_at > now()"""):
+        playing.setdefault((r["city"], r["day"]), set()).add(r["event"])
+        used.add((r["venue"], r["starts_at"]))
+    now = datetime.now(IST)
     rows = []
-    for d in range(DAYS):
-        day = today + timedelta(days=d)
-        for v, venue in enumerate(cinemas):
-            for screen in (0, 1):
-                for i, slot in enumerate(SLOTS):
-                    if (i + screen + v) % 4 == 3:
-                        continue
-                    film = films[(i * 2 + screen * 2 + v + day.toordinal()) % len(films)]
-                    at = datetime.combine(day, slot, IST) + timedelta(minutes=screen * 25)
-                    rows.append((film, venue, at, "2D", 180))
+    for city, local in LOCAL.items():
+        cinemas = [v[0] for v in VENUES if v[1] == city and v[5] == "cinema"]
+        lead = dict.fromkeys([slug for slug, language in films if language in local][:12] + [slug for slug, _ in films[:8]])
+        for day in (today + timedelta(days=d) for d in range(DAYS)):
+            on = playing.get((city, day), set())
+            # Extra shows go last, so they are what's dropped if a day is full.
+            deck = [slug for slug, _ in films if slug not in on] + ([] if on else list(lead) * 3)
+            free = [(venue, at) for screen in range(SCREENS) for venue in cinemas for slot in SLOTS
+                    if (at := datetime.combine(day, slot, IST) + screen * GAP) > now and (venue, at) not in used][:len(deck)]
+            deck = deck[:len(free)]
+            Random(f"{city} {day}").shuffle(deck)
+            rows += [(slug, venue, at, "2D", 180) for slug, (venue, at) in zip(deck, free)]
     cur = db.cursor()
-    cur.executemany("""INSERT INTO shows (event, venue, starts_at, format, price_from) VALUES (%s, %s, %s, %s, %s)
-        ON CONFLICT (venue, starts_at, format) DO UPDATE SET event = excluded.event
-        WHERE excluded.event LIKE 'tmdb-%%' AND shows.event NOT LIKE 'tmdb-%%' AND shows.starts_at > now()
-          AND NOT EXISTS (SELECT 1 FROM orders WHERE show_id = shows.id)""", rows)
+    cur.executemany("INSERT INTO shows (event, venue, starts_at, format, price_from) VALUES (%s, %s, %s, %s, %s) ON CONFLICT DO NOTHING", rows)
     # A fixture is listed once, and again only after it has been played.
     for slug, _, _, _, venue, ahead, at, price in MATCHES:
         cur.execute(

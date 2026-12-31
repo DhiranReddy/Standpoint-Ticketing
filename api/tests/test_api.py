@@ -70,7 +70,23 @@ def test_matches_and_missing_things(api):
     assert api.get(f"/api/shows/{s['id']}").json()["model"] is None
     assert api.get("/api/cities/atlantis").status_code == 404
     assert api.get("/api/shows/999999999").status_code == 404
-    assert api.get("/api/cities/hyderabad").json()["kinds"] == ["movie", "cricket"]
+
+
+def test_every_city_hosts_cricket_and_football(api):
+    for c in api.get("/api/cities").json():
+        for kind in ("cricket", "football"):
+            r = api.get(f"/api/cities/{c['slug']}", params={"kind": kind}).json()
+            assert r["kinds"] == ["movie", "cricket", "football"]
+            assert len(r["events"]) >= 5, (c["slug"], kind)
+            assert all(e["title"].startswith(r["events"][0]["title"].split(" v ")[0]) for e in r["events"]), "home games only"
+
+
+def test_no_team_plays_twice_in_a_day():
+    booked = set()
+    for slug, _, title, _, _, ahead, _, _ in main.catalogue.MATCHES:
+        for team in title.split(" v "):
+            assert (team, ahead) not in booked, slug
+            booked.add((team, ahead))
 
 
 def test_filling_the_week_twice_adds_nothing(api):

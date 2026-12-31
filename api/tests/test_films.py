@@ -5,16 +5,14 @@ import films
 import main
 from test_booking import buyer, hold
 
-LIST = {"results": [{"id": i, "original_language": "hi"} for i in (11, 12, 13)]}
+LIST = {"total_pages": 1, "results": [{"id": i, "original_language": "hi", "popularity": 100 - i} for i in (11, 12, 13)]}
 
 
 def answers(found):
-    """TMDB's two lists, then one film at a time."""
+    """TMDB's list, then one film at a time."""
     def call(path, **_):
         if path == "discover/movie":
             return LIST
-        if path == "movie/now_playing":
-            return {"results": []}
         return found(int(path.split("/")[1]))
     return call
 
@@ -35,18 +33,15 @@ def film(i, **changes):
 
 @pytest.fixture
 def week(api, monkeypatch):
-    """A fresh week of made-up films, then TMDB answering for the next fill."""
-    def fill():
-        main.filled = None
-        api.get("/api/cities/bengaluru")
-
+    """A fresh week of made-up films, then TMDB answering when asked."""
     with main.pool.connection() as db:
         db.execute("TRUNCATE shows CASCADE")
         db.execute("DELETE FROM events WHERE slug LIKE 'tmdb-%'")
-    fill()
+        main.catalogue.add_shows(db, main.today())
+    main.filled = main.today()
     monkeypatch.setattr(films, "KEY", "k")
     monkeypatch.setattr(films, "call", answers(film))
-    yield fill
+    yield main.refresh_films
     main.filled = None
     with main.pool.connection() as db:
         db.execute("TRUNCATE shows CASCADE")
@@ -79,10 +74,13 @@ def test_a_booked_show_never_changes_film(api, week):
 
 
 def test_films_that_cannot_be_shown_are_left_out(api, week, monkeypatch):
-    odd = {11: film(11, runtime=0), 12: film(12, poster_path=None), 13: film(13, videos={"results": []})}
+    odd = {11: film(11, adult=True), 12: film(12, poster_path=None), 13: film(13, videos={"results": []}, runtime=0, backdrop_path=None, images={"backdrops": []})}
     monkeypatch.setattr(films, "call", answers(odd.get))
     week()
     assert showing(api) == {"tmdb-13"}
+    e = api.get("/api/cities/bengaluru").json()["events"][0]
+    s = api.get(f"/api/shows/{e['venues'][0]['shows'][0]['id']}").json()
+    assert e["minutes"] is None and s["stills"] == [e["poster"]], "a film with no scene pictures shows its poster"
 
 
 def test_one_film_failing_does_not_lose_the_rest(api, week, monkeypatch):
@@ -106,32 +104,79 @@ def test_the_site_still_works_when_tmdb_does_not_answer(api, week, monkeypatch):
     assert "carrom" in showing(api), "made-up films stand in"
     monkeypatch.setattr(films, "call", ok)
     week()
-    monkeypatch.setattr(films, "call", down)
     with main.pool.connection() as db:
         db.execute("DELETE FROM shows WHERE starts_at > now() + interval '5 days'")
-    week()
+        db.execute("UPDATE events SET seen_on = seen_on - 1")
+    monkeypatch.setattr(films, "call", down)
+    main.filled = None
+    assert showing(api) == {"tmdb-11", "tmdb-12", "tmdb-13"}
     with main.pool.connection() as db:
         last = db.execute("SELECT event FROM shows s JOIN events e ON e.slug = s.event WHERE e.kind = 'movie' AND starts_at > now() + interval '5 days'").fetchall()
     assert last and all(r["event"].startswith("tmdb-") for r in last), "yesterday's real films carry on"
 
 
-def test_indian_films_come_first_and_the_rest_fill_up(monkeypatch):
+def test_every_page_is_read_and_each_film_asked_for_in_its_own_language(monkeypatch):
     asked = {}
 
-    def call(path, **params):
+    def call(path, page="1", **params):
         if path == "discover/movie":
-            return {"results": [{"id": i, "original_language": "ta"} for i in range(1, 21)]}
-        if path == "movie/now_playing":
-            return {"results": [{"id": 1, "original_language": "ta"}, *({"id": i, "original_language": "en"} for i in range(50, 60))]}
+            return {"total_pages": 3, "results": [{"id": int(page) * 10 + i, "original_language": "ta", "popularity": 1} for i in range(5)]}
         asked[path] = params["include_video_language"]
         return film(int(path.split("/")[1]))
 
     monkeypatch.setattr(films, "KEY", "k")
     monkeypatch.setattr(films, "call", call)
-    got = [f["slug"] for f in films.in_theatres()]
-    assert got == [f"tmdb-{i}" for i in (*range(1, 8), 50, 51, 52)]
+    assert len(films.in_theatres()) == 15
     # Asked for a dozen languages, TMDB quietly answers for only the first.
-    assert asked["movie/1"] == "ta,en,null"
+    assert asked["movie/10"] == "ta,en,null"
+
+
+def many(monkeypatch, n):
+    """Lots of films, a quarter of them in Kannada and none of those popular."""
+    monkeypatch.setattr(films, "call", lambda path, **_: {"total_pages": 1, "results": [
+        {"id": i, "original_language": "kn" if i % 4 == 0 else "ta", "popularity": 1 if i % 4 == 0 else 500 - i} for i in range(100, 100 + n)]}
+        if path == "discover/movie" else film(i := int(path.split("/")[1]), original_language="kn" if i % 4 == 0 else "ta", popularity=1 if i % 4 == 0 else 500 - i))
+
+
+def test_every_film_plays_every_day_in_every_city(api, week, monkeypatch):
+    many(monkeypatch, 120)
+    week()
+    for city in ("bengaluru", "kochi"):
+        for day in api.get(f"/api/cities/{city}").json()["days"][1:]:
+            got = api.get(f"/api/cities/{city}", params={"day": day}).json()["events"]
+            assert len(got) == 120, (city, day)
+
+
+def test_each_city_puts_its_own_language_first(api, week, monkeypatch):
+    many(monkeypatch, 40)
+    week()
+    day = main.today() + main.timedelta(days=2)
+    seen = {c: [e["language"] for e in api.get(f"/api/cities/{c}", params={"day": day}).json()["events"]] for c in ("bengaluru", "chennai")}
+    assert seen["bengaluru"] == ["Kannada"] * 10 + ["Tamil"] * 30
+    assert seen["chennai"] == ["Tamil"] * 30 + ["Kannada"] * 10
+    events = api.get("/api/cities/bengaluru", params={"day": day}).json()["events"]
+    shows = {e["slug"]: sum(len(v["shows"]) for v in e["venues"]) for e in events}
+    assert shows["tmdb-100"] > shows["tmdb-139"], "local films get more shows than an unpopular visitor"
+
+
+def test_a_film_released_midweek_joins_the_days_already_listed(api, week, monkeypatch):
+    many(monkeypatch, 20)
+    week()
+    day = {"day": main.today() + main.timedelta(days=3)}
+    before = api.get("/api/cities/delhi", params=day).json()["events"]
+    with main.pool.connection() as db:
+        db.execute("UPDATE events SET seen_on = seen_on - 1")
+    many(monkeypatch, 21)
+    week()
+    after = api.get("/api/cities/delhi", params=day).json()["events"]
+    ids = lambda es: {s["id"] for e in es for v in e["venues"] for s in v["shows"]}  # noqa: E731
+    assert len(after) == 21 and ids(before) < ids(after), "and nothing already listed moves"
+
+
+def test_tmdb_is_asked_once_a_day(api, week, monkeypatch):
+    week()
+    monkeypatch.setattr(films, "in_theatres", lambda: pytest.fail("asked again"))
+    week()
 
 
 def test_a_film_already_streaming_has_left_the_theatres():

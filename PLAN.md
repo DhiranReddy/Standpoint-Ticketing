@@ -30,7 +30,7 @@ Details: [docs/plan-week-1-cinema.md](docs/plan-week-1-cinema.md)
 
 - [x] Sign up, sign in and sign out, with "Look around first" for people who only want to browse
 - [x] Seven cities, on railway station boards in their own scripts
-- [x] Films, cricket and football, each listed only where the city has them
+- [x] Films, cricket and football in all seven cities
 - [x] Showtimes for the next seven days, by cinema; shows that have started drop off
 - [x] Picking a time opens the hall for that show, with its film on the screen
 - [x] FastAPI and Postgres behind it, with tests
@@ -40,6 +40,7 @@ Details: [docs/plan-week-1-cinema.md](docs/plan-week-1-cinema.md)
 - [x] Films in Indian theatres now, from TMDB, with the made-up ones when there's no key or no answer
 - [x] Their pictures on the hall's screen, lighting the room
 - [x] "Play trailer" from a seat, in YouTube's own player
+- [x] Every film now in theatres, in every city, with the city's own language first and a language filter
 
 ## Still to improve
 
