@@ -170,7 +170,7 @@ psql standpoint -c "UPDATE users SET staff = true WHERE email = 'you@example.com
 
 ### Tests
 
-GitHub runs all of these on every push. To run them yourself:
+GitHub runs all of these on every push, and Render only puts a change live once they pass. To run them yourself:
 
 ```bash
 cd web && npm test

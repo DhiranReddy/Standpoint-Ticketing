@@ -16,6 +16,8 @@ services:
     buildCommand: pip install -r api/requirements.txt
     startCommand: cd api && uvicorn main:app --host 0.0.0.0 --port $PORT --timeout-keep-alive 75
     healthCheckPath: /openapi.json
+    # Nothing goes live until the tests on GitHub pass.
+    autoDeployTrigger: checksPass
     buildFilter:
       paths: [api/**, web/venues/**]
       ignoredPaths: [api/tests/**]
@@ -42,6 +44,7 @@ services:
     rootDir: web
     buildCommand: npm ci --include=dev && npm run build
     startCommand: npm start
+    autoDeployTrigger: checksPass
     healthCheckPath: /favicon.ico
     envVars:
       - { key: NODE_VERSION, value: "22" }
