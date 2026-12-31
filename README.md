@@ -25,10 +25,15 @@ Standpoint is a seat-booking platform for Indian venues: cinemas first, then cri
 
 - Accounts, seven cities, and a rolling week of films, cricket and football
 - Showtimes by cinema and day, each opening the hall with that film on its screen
+- Hold up to four seats for five minutes, all or none, with a clock that shows what's left
+- Pay through Razorpay's test mode, then get a signed QR ticket for each seat that works once at the door
+- Seats other people take fold up while you watch
 
-Booking isn't built yet. Taken seats are sample data. Every venue, team and film is fictional. Matches are listed but can't be opened until their stadiums are built.
+Payments are test payments, so no real money moves. Every venue, team and film is fictional. Matches are listed but can't be opened until their stadiums are built.
 
 ## Run it
+
+### With Docker
 
 Needs Docker and Node 22 or newer.
 
@@ -41,19 +46,76 @@ npm run dev
 
 Then open http://localhost:3000. The first start fills the database with cities, films and a week of shows.
 
-To run the tests:
+### Without Docker
+
+Needs Postgres 15 or newer, Python 3.13 and Node 22 or newer. Once, from the project folder:
+
+```bash
+createdb standpoint
+python3 -m venv api/.venv
+api/.venv/bin/pip install -r api/requirements-dev.txt
+(cd web && npm install)
+```
+
+Then in two terminals:
+
+```bash
+# The API
+cd api
+DATABASE_URL=postgresql://localhost:5432/standpoint .venv/bin/uvicorn main:app --port 8010 --reload
+```
+
+```bash
+# The site, at http://localhost:3000
+cd web
+npm run dev
+```
+
+If your Postgres needs a name and password, put them in the address: `postgresql://name:password@localhost:5432/standpoint`.
+
+### Paying
+
+Everything up to the Pay button works without any setup. To pay without a Razorpay account, run `python3 tools/fake_razorpay.py` and start the API (without Docker) with the settings it prints. It sends the same signed webhook the real one does.
+
+To use Razorpay itself:
+
+1. In the Razorpay dashboard, switch to test mode and make an API key.
+2. Give port 3000 a public address with a tunnel such as `cloudflared tunnel --url http://localhost:3000`, because Razorpay can't reach your machine.
+3. Add a webhook to `https://<that address>/api/razorpay/webhook` for `payment.captured` and `order.paid`, with a secret you choose.
+4. Set `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET` and `RAZORPAY_WEBHOOK_SECRET` for the API. With Docker, put them in a `.env` file beside `compose.yaml`.
+
+Live keys are refused.
+
+### Checking tickets
+
+The QR code is a link to `SITE_URL` (`http://localhost:3000` unless you set it). Door staff open it with any phone camera while signed in. To make someone door staff:
+
+```bash
+psql standpoint -c "UPDATE users SET staff = true WHERE email = 'you@example.com'"
+```
+
+### Tests
 
 ```bash
 cd web && npm test
-
-docker compose exec db createdb -U standpoint standpoint_test
-pip install -r api/requirements-dev.txt
-DATABASE_URL=postgresql://standpoint:standpoint@localhost:5433/standpoint_test pytest api
 ```
+
+```bash
+createdb standpoint_test
+DATABASE_URL=postgresql://localhost:5432/standpoint_test api/.venv/bin/pytest api
+```
+
+With Docker's database instead, make it with `docker compose exec db createdb -U standpoint standpoint_test` and use `postgresql://standpoint:standpoint@localhost:5433/standpoint_test`.
+
+## How a seat is never sold twice
+
+Every seat somebody has is one row in `show_seats`, and its primary key is the show and the seat. Holding seats is a single insert that can only replace a row whose five minutes are up. If it gets fewer seats than were asked for, the whole transaction is undone. So when forty people press the button together, Postgres picks one, and the [tests](api/tests/test_booking.py) check that it does.
+
+A seat is sold only when Razorpay's signed webhook arrives, never because the browser said so. If the payment comes after the hold ran out, the buyer still gets the seats if they're free, and a refund if they aren't.
 
 ## Accounts
 
-Passwords are hashed with scrypt. The session is a random token in an HTTP-only cookie, and the database keeps only its hash. Eight wrong passwords for one email from one address pause sign-in for 15 minutes. Set `COOKIE_SECURE=1` when serving over HTTPS.
+Passwords are hashed with scrypt. The session is a random token in an HTTP-only cookie, and the database keeps only its hash. Eight wrong passwords for one email from one address pause sign-in for 15 minutes. Set `COOKIE_SECURE=1` when serving over HTTPS; the API then also insists on a `TICKET_SECRET`, which signs the tickets.
 
 ## How the hall is made
 
@@ -75,7 +137,7 @@ python tools/bake.py web/venues/cinema.json web/public/venues/cinema --size 2048
 ## What's next
 
 1. ~~Cinema in 3D~~
-2. Cinema booking: seat holds, test payments, QR tickets, live seat status
+2. ~~Cinema booking: seat holds, test payments, QR tickets, live seat status~~
 3. Cricket stadium: 20,000+ seats, with shade at match time
 4. The rush: a waiting queue and a 5,000-buyer test, results published
 5. Football stadium on the same engine

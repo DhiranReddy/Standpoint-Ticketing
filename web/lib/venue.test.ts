@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import { cinema } from "@/venues/cinema";
-import { buildSeats, sampleSold, viewFrom } from "./venue";
+import { buildSeats, viewFrom } from "./venue";
 
 const seats = buildSeats(cinema);
 const at = (id: string) => seats.find((s) => s.id === id)!;
@@ -38,11 +38,4 @@ test("the score matches what people prefer", () => {
     expect(v).toBeGreaterThanOrEqual(0);
     expect(v).toBeLessThanOrEqual(100);
   }
-});
-
-test("sample sales are repeatable and leave seats free", () => {
-  const sold = sampleSold(seats);
-  expect(sampleSold(seats)).toEqual(sold);
-  expect(sold.size).toBeGreaterThan(20);
-  expect(sold.size).toBeLessThan(seats.length / 2);
 });

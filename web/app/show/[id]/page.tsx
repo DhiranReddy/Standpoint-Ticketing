@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import SeatPicker from "@/components/seat-picker";
-import { getShow } from "@/lib/api";
+import { getSeats, getShow } from "@/lib/api";
 import { clock, length, longDay, shortDay } from "@/lib/when";
 import { cinema } from "@/venues/cinema";
 
@@ -10,7 +10,7 @@ export async function generateMetadata({ params }: PageProps<"/show/[id]">): Pro
   return { title: `${s.title} at ${s.venue}` };
 }
 
-export default async function ShowPage({ params }: PageProps<"/show/[id]">) {
+export default async function ShowPage({ params, searchParams }: PageProps<"/show/[id]">) {
   const s = await getShow((await params).id);
   const back = `/in/${s.city}?kind=${s.kind}`;
   if (s.started || s.on_sale_at || s.model !== "cinema") {
@@ -27,8 +27,11 @@ export default async function ShowPage({ params }: PageProps<"/show/[id]">) {
       </main>
     );
   }
+  const asked = (await searchParams).seats;
   return (
     <SeatPicker
+      status={await getSeats(String(s.id))}
+      asked={typeof asked === "string" ? asked.split(",") : []}
       hall={{ ...cinema, name: s.venue }}
       show={{
         id: s.id,

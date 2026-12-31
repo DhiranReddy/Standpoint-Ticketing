@@ -1,6 +1,6 @@
 import "server-only";
 import { cookies } from "next/headers";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 
 const API = process.env.API_URL ?? "http://localhost:8010";
 
@@ -17,10 +17,19 @@ export type Show = {
   model: string | null; city: string; city_name: string; lang: string; event: string; kind: Kind; title: string;
   language: string | null; certificate: string | null; minutes: number | null;
 };
+export type Order = { id: string; seats: string[]; amount: number; state: "held" | "expired" | "released" | "paid" | "refund_due" | "refunded"; expires_in: number };
+export type SeatStatus = { taken: string[]; order: Order | null };
+export type Bought = Order & {
+  title: string; event: string; starts_at: string; venue: string; venue_local: string | null; area: string; lang: string;
+  tickets: { seat: string; token: string; used_at: string | null }[];
+};
+export type AtDoor = { seat: string; used_at: string | null; name: string; title: string; starts_at: string; venue: string };
 export type User = { name: string; email: string };
 
+const ask = async (path: string) => fetch(`${API}/api${path}`, { cache: "no-store", headers: { cookie: (await cookies()).toString() } });
+
 async function get<T>(path: string): Promise<T> {
-  const r = await fetch(`${API}/api${path}`, { cache: "no-store", headers: { cookie: (await cookies()).toString() } });
+  const r = await ask(path);
   if (r.status === 404 || r.status === 422) notFound();
   if (!r.ok) throw new Error(`The API answered ${r.status} for ${path}`);
   return r.json();
@@ -28,6 +37,18 @@ async function get<T>(path: string): Promise<T> {
 
 export const getCities = () => get<City[]>("/cities");
 export const getShow = (id: string) => get<Show>(`/shows/${encodeURIComponent(id)}`);
+export const getSeats = (id: string) => get<SeatStatus>(`/shows/${encodeURIComponent(id)}/seats`);
+export const getOrders = () => get<Bought[]>("/orders");
 export const getUser = () => get<User | null>("/me");
 export const getListings = (city: string, kind: Kind, day?: string) =>
   get<Listings>(`/cities/${encodeURIComponent(city)}?${new URLSearchParams({ kind, ...(day && { day }) })}`);
+
+/** Null when the person looking isn't door staff. */
+export async function getAtDoor(code: string): Promise<AtDoor | null> {
+  const r = await ask(`/door/${encodeURIComponent(code)}`);
+  if (r.status === 401) redirect(`/?next=${encodeURIComponent(`/door/${code}`)}`);
+  if (r.status === 403) return null;
+  if (r.status === 404) notFound();
+  if (!r.ok) throw new Error(`The API answered ${r.status} at the door`);
+  return r.json();
+}

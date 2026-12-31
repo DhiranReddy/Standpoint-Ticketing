@@ -14,6 +14,7 @@ export default function TopBar({ user, city, here }: { user: User | null; city?:
       <div className="ml-auto flex items-center gap-4">
         {user ? (
           <>
+            <Link href="/tickets" className="flex min-h-11 items-center hover:underline">Tickets</Link>
             <span className="hidden max-w-48 truncate text-neutral-300 sm:block">{user.name}</span>
             <SignOut />
           </>

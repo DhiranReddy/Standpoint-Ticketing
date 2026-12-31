@@ -95,17 +95,3 @@ export function viewFrom(seat: Seat, hall: Hall): View {
   const score = 100 - size * 0.9 - offCentre * 0.7 - Math.max(0, lookUp - 20) * 1.1;
   return { screenAngle, offCentre, lookUp, distance, score: Math.round(Math.min(100, Math.max(0, score))) };
 }
-
-/** Sample availability until the booking API exists: repeatable, in small groups like real sales. */
-export function sampleSold(seats: Seat[], show = 0): Set<string> {
-  const sold = new Set<string>();
-  let seed = 7 + show * 7919;
-  const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-  for (let i = 0; i < seats.length; i++) {
-    if (rand() > 0.13) continue;
-    const group = 2 + Math.floor(rand() * 3);
-    for (let j = i; j < i + group && seats[j]?.row === seats[i].row; j++) sold.add(seats[j].id);
-    i += group;
-  }
-  return sold;
-}

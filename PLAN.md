@@ -4,7 +4,7 @@
 
 **Goal:** a seat-booking platform for Indian venues where you see the view from any seat in 3D, then buy it in a sale that never sells one seat twice.
 
-**Status:** week 1 of 6 is done. The goals, limits and booking rules are in [docs/design.md](docs/design.md).
+**Status:** weeks 1 and 2 of 6 are done. The goals, limits and booking rules are in [docs/design.md](docs/design.md).
 
 ## Week 1: cinema in 3D (done)
 
@@ -41,20 +41,21 @@ Details: [docs/plan-week-1-cinema.md](docs/plan-week-1-cinema.md)
 - [ ] Every cinema uses the same hall model
 - [ ] Forgotten passwords: needs an email service, so it waits for launch
 
+- [ ] Try a payment with real Razorpay test keys; so far only tools/fake_razorpay.py has been used
 - [ ] Measure the frame rate on a real mid-range Android phone
 - [ ] Count the people in front of you in the view score
 - [ ] Add feedback from trying it out here
 
-## Week 2: cinema booking
+## Week 2: cinema booking (done)
 
-- [ ] Tables for seats, holds, orders and tickets
-- [ ] Ask people to sign in when they hold a seat, then bring them back to it
-- [ ] Test first: many buyers grab one seat, exactly one gets it
-- [ ] Hold up to four seats for 5 minutes, all or none
-- [ ] Razorpay test payment, confirmed by signed webhook; repeats change nothing
-- [ ] Automatic refund when payment lands after the hold is lost
-- [ ] Signed QR ticket that works once
-- [ ] Live seat status in the hall, replacing the sample data
+- [x] Tables for seats, holds, orders and tickets
+- [x] Ask people to sign in when they hold a seat, then bring them back to it
+- [x] Test first: many buyers grab one seat, exactly one gets it
+- [x] Hold up to four seats for 5 minutes, all or none
+- [x] Razorpay test payment, confirmed by signed webhook; repeats change nothing
+- [x] Automatic refund when payment lands after the hold is lost
+- [x] Signed QR ticket that works once
+- [x] Live seat status in the hall, replacing the sample data
 
 ## Week 3: cricket stadium
 

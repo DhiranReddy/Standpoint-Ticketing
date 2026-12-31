@@ -2,8 +2,12 @@
 
 import dynamic from "next/dynamic";
 import Link from "next/link";
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { buildSeats, sampleSold, viewFrom, type Hall, type Seat, type View } from "@/lib/venue";
+import { useRouter } from "next/navigation";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { buildSeats, viewFrom, type Hall, type Seat, type View } from "@/lib/venue";
+import type { SeatStatus } from "@/lib/api";
+import { openCheckout } from "@/lib/checkout";
+import { PAPER } from "@/venues/cinema";
 import SeatMap from "./seat-map";
 
 const Hall3D = dynamic(() => import("./hall-3d"), {
@@ -26,7 +30,8 @@ export type Show = {
 
 const MAX_SEATS = 4;
 const rupees = new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 0 });
-const PAPER: Record<string, string> = { Silver: "bg-silver", Gold: "bg-gold", Recliner: "bg-recliner" };
+/** How often to ask which seats have gone. */
+const POLL = 3000;
 
 let webgl: boolean | undefined;
 const hasWebGL = () => (webgl ??= !!document.createElement("canvas").getContext("webgl2"));
@@ -40,14 +45,49 @@ function verdict(v: View): string {
   return "The picture fills your view without any strain.";
 }
 
-export default function SeatPicker({ hall, show }: { hall: Hall; show: Show }) {
+const problem = async (r: Response) => {
+  const body = await r.json().catch(() => null);
+  return typeof body?.detail === "string" ? body.detail : "The ticket office isn't answering. Try again in a minute.";
+};
+const OFFLINE = "You seem to be offline. Check your connection and try again.";
+
+function Countdown({ seconds, onEnd }: { seconds: number; onEnd: () => void }) {
+  const [left, setLeft] = useState(Math.ceil(seconds));
+  useEffect(() => {
+    const end = performance.now() + seconds * 1000;
+    const tick = () => {
+      const now = Math.max(0, Math.ceil((end - performance.now()) / 1000));
+      setLeft(now);
+      if (now === 0) {
+        clearInterval(timer);
+        onEnd();
+      }
+    };
+    const timer = setInterval(tick, 500);
+    return () => clearInterval(timer);
+  }, [seconds, onEnd]);
+  return <span role="timer" className="text-5xl leading-none font-extrabold tabular-nums [font-stretch:75%]">{Math.floor(left / 60)}:{String(left % 60).padStart(2, "0")}</span>;
+}
+
+type Props = { hall: Hall; show: Show; status: SeatStatus; /** Seats chosen before signing in. */ asked: string[] };
+
+export default function SeatPicker({ hall, show, status: opening, asked }: Props) {
+  const router = useRouter();
   const seats = useMemo(() => buildSeats(hall), [hall]);
-  const sold = useMemo(() => sampleSold(seats, show.id), [seats, show.id]);
+  const [status, setStatus] = useState(opening);
+  const order = status.order;
+  const gone = status.taken.join();
+  const sold = useMemo(() => new Set(gone.split(",")), [gone]);
   const can3D = useSyncExternalStore(never, hasWebGL, () => true);
   const [wantMap, setWantMap] = useState(false);
-  const [seated, setSeated] = useState<Seat | null>(null);
+  const [seated, setSeated] = useState<Seat | null>(() => seats.find((s) => s.id === asked[0]) ?? null);
   const [near, setNear] = useState<Seat | null>(null);
-  const [picked, setPicked] = useState<string[]>([]);
+  const [choice, setChoice] = useState<string[]>(() => opening.order?.seats ?? [...new Set(asked)].filter((id) => seats.some((s) => s.id === id)).slice(0, MAX_SEATS));
+  const picked = useMemo(() => order?.seats ?? choice.filter((id) => !sold.has(id)), [order, choice, sold]);
+  const beaten = order ? [] : choice.filter((id) => sold.has(id));
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState("");
+  const [paid, setPaid] = useState(false);
   const showMap = wantMap || !can3D;
 
   const back = () => (seated ? setSeated(null) : setNear(null));
@@ -60,6 +100,66 @@ export default function SeatPicker({ hall, show }: { hall: Hall; show: Show }) {
     window.addEventListener("keydown", leave);
     return () => window.removeEventListener("keydown", leave);
   }, [seated]);
+
+  const holding = useRef(opening.order?.id);
+  const refresh = useCallback(async () => {
+    try {
+      const r = await fetch(`/api/shows/${show.id}/seats`);
+      if (!r.ok) return;
+      const now: SeatStatus = await r.json();
+      const had = holding.current;
+      if (had && !now.order) {
+        // The hold ended: either it was paid for, or time ran out.
+        const o = await fetch(`/api/orders/${had}`);
+        if (!o.ok || holding.current !== had) return;
+        holding.current = undefined;
+        const { state } = await o.json();
+        if (state === "paid" || state === "refund_due" || state === "refunded") return router.push("/tickets");
+        setNotice(paid ? "Razorpay hasn't confirmed your payment yet. Your tickets, or a refund, will show up under Tickets." : "Your five minutes ran out, so the seats are free again.");
+        setPaid(false);
+      }
+      holding.current = now.order?.id;
+      setStatus(now);
+    } catch {} // Offline: the next round will catch up.
+  }, [show.id, router, paid]);
+  useEffect(() => {
+    const timer = setInterval(() => document.hidden || refresh(), paid ? 1000 : POLL);
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", refresh);
+    };
+  }, [refresh, paid]);
+
+  /** Runs one request at a time and says what went wrong. */
+  const act = async (go: () => Promise<void>) => {
+    setBusy(true);
+    setNotice("");
+    try {
+      await go();
+    } catch {
+      setNotice(OFFLINE);
+    }
+    setBusy(false);
+  };
+  const hold = () => act(async () => {
+    const r = await fetch(`/api/shows/${show.id}/hold`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ seats: picked }) });
+    if (r.status === 401) return router.push(`/?next=${encodeURIComponent(`/show/${show.id}?seats=${picked.join()}`)}`);
+    if (!r.ok) setNotice(await problem(r));
+    else setChoice(picked);
+    await refresh();
+  });
+  const letGo = () => act(async () => {
+    const r = await fetch(`/api/orders/${order!.id}`, { method: "DELETE" });
+    if (r.ok) holding.current = undefined;
+    else setNotice(await problem(r));
+    await refresh();
+  });
+  const payNow = () => act(async () => {
+    const r = await fetch(`/api/orders/${order!.id}/pay`, { method: "POST" });
+    if (!r.ok) return setNotice(await problem(r));
+    await openCheckout(await r.json(), `${picked.join(", ")} for ${show.film}`, () => setPaid(true));
+  });
 
   // On wide screens the ticket lies over the hall; the camera needs to know how much it hides.
   const ticket = useRef<HTMLElement>(null);
@@ -81,10 +181,10 @@ export default function SeatPicker({ hall, show }: { hall: Hall; show: Show }) {
   const isTaken = !!seated && sold.has(seated.id);
   const full = picked.length === MAX_SEATS;
   const toggle = (id: string) =>
-    setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : p.length < MAX_SEATS ? [...p, id] : p));
+    setChoice(picked.includes(id) ? picked.filter((x) => x !== id) : picked.length < MAX_SEATS ? [...picked, id] : picked);
 
   const paper = `transition-colors duration-500 ${seated ? PAPER[seated.section] : "bg-blank"}`;
-  const demo = <p className="mt-3 text-xs">Demo hall with sample sales. Booking isn&apos;t open yet.</p>;
+  const demo = <p className="mt-3 text-xs">A fictional cinema with test payments. No real money is taken.</p>;
 
   const tab = (on: boolean) => `min-h-11 border-b-2 text-base ${on ? "border-ivory text-white" : "border-transparent text-neutral-300 hover:text-white"}`;
 
@@ -140,7 +240,8 @@ export default function SeatPicker({ hall, show }: { hall: Hall; show: Show }) {
         <p className="text-sm">{show.when}</p>
         </div>
 
-        <div aria-live="polite" className={`px-5 pt-4 pb-4 ${mine.length ? "stub-both" : "stub-top"} ${paper}`}>
+        {/* On a phone the clock and the Pay button matter more than the seat you already chose. */}
+        <div aria-live="polite" className={`px-5 pt-4 pb-4 ${mine.length ? "stub-both" : "stub-top"} ${order && (!seated || isMine) ? "max-md:hidden" : ""} ${paper}`}>
           {seated && view ? (
             <>
               <div className="flex items-end justify-between">
@@ -158,11 +259,11 @@ export default function SeatPicker({ hall, show }: { hall: Hall; show: Show }) {
               </p>
               <button
                 type="button"
-                disabled={isTaken || (full && !isMine)}
+                disabled={isTaken || !!order || (full && !isMine)}
                 onClick={() => toggle(seated.id)}
                 className={`mt-3 min-h-12 w-full px-4 text-lg font-semibold disabled:bg-transparent disabled:text-ink disabled:outline-1 disabled:outline-ink/50 ${isMine ? "outline-2 -outline-offset-2 outline-ink hover:bg-ink/10" : "bg-ink text-white hover:bg-black"}`}
               >
-                {isTaken ? "Already taken" : isMine ? `Give up ${seated.id}` : full ? "Four seats is the limit" : `Take ${seated.id}`}
+                {isTaken ? "Already taken" : order ? (isMine ? "Held for you" : "Change seats to take this one") : isMine ? `Give up ${seated.id}` : full ? "Four seats is the limit" : `Take ${seated.id}`}
               </button>
             </>
           ) : (
@@ -181,7 +282,12 @@ export default function SeatPicker({ hall, show }: { hall: Hall; show: Show }) {
               </ul>
             </>
           )}
-          {mine.length === 0 && demo}
+          {mine.length === 0 && (
+            <>
+              <Notice beaten={beaten} text={notice} />
+              {demo}
+            </>
+          )}
         </div>
 
         {mine.length > 0 && (
@@ -194,7 +300,7 @@ export default function SeatPicker({ hall, show }: { hall: Hall; show: Show }) {
                     <span className="flex-1 text-sm">View {viewFrom(s, hall).score}</span>
                     <span className="tabular-nums">{rupees.format(s.price)}</span>
                   </button>
-                  <button type="button" aria-label={`Give up ${s.id}`} onClick={() => toggle(s.id)} className="-mr-3 size-11 text-xl hover:bg-ink/10">×</button>
+                  {!order && <button type="button" aria-label={`Give up ${s.id}`} onClick={() => toggle(s.id)} className="-mr-3 size-11 text-xl hover:bg-ink/10">×</button>}
                 </li>
               ))}
             </ul>
@@ -202,10 +308,32 @@ export default function SeatPicker({ hall, show }: { hall: Hall; show: Show }) {
               <span>Total</span>
               <span className="tabular-nums">{rupees.format(total)}</span>
             </p>
+            <Notice beaten={beaten} text={notice} />
+            {!order ? (
+              <button type="button" disabled={busy} onClick={hold} className={PRIMARY}>{busy ? "One moment…" : "Hold for 5 minutes"}</button>
+            ) : paid ? (
+              <p role="status" className="mt-3 text-lg leading-snug font-semibold">Payment sent. Waiting for Razorpay to confirm it…</p>
+            ) : (
+              <>
+                <div className="mt-3 flex items-end justify-between gap-3">
+                  <Countdown seconds={order.expires_in} onEnd={refresh} />
+                  <p className="text-right text-sm leading-tight">Held for you.<br />Pay before it runs out.</p>
+                </div>
+                <button type="button" disabled={busy} onClick={payNow} className={PRIMARY}>{busy ? "One moment…" : `Pay ${rupees.format(total)}`}</button>
+                <button type="button" disabled={busy} onClick={letGo} className="mt-1 min-h-11 font-semibold underline underline-offset-4">Change seats</button>
+              </>
+            )}
             {demo}
           </section>
         )}
       </aside>
     </div>
   );
+}
+
+const PRIMARY = "mt-3 min-h-12 w-full bg-ink px-4 text-lg font-semibold text-white hover:bg-black disabled:opacity-70";
+
+function Notice({ beaten, text }: { beaten: string[]; text: string }) {
+  const words = text || (beaten.length ? `${beaten.join(" and ")} ${beaten.length === 1 ? "was" : "were"} just taken by someone else.` : "");
+  return <p role="alert" className="mt-3 leading-snug font-semibold text-[#8a0f1b] empty:hidden">{words}</p>;
 }
