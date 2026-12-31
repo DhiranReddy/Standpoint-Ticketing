@@ -1,13 +1,13 @@
 import type { Metadata } from "next";
-import Image from "next/image";
 import Link from "next/link";
+import FilmList from "@/components/film-list";
 import Ground from "@/components/ground";
+import Tapped from "@/components/tapped";
 import TopBar from "@/components/top-bar";
 import { getListings, getUser, type Kind, type Listed } from "@/lib/api";
-import { clock, length, longDay, rupees, shortDay } from "@/lib/when";
+import { clock, longDay, rupees, shortDay } from "@/lib/when";
 
 const KINDS: Record<Kind, string> = { movie: "Films", cricket: "Cricket", football: "Football", racing: "Formula 1" };
-const LANG: Record<string, string> = { Kannada: "kn", Tamil: "ta", Hindi: "hi", Telugu: "te" };
 
 const one = (v: string | string[] | undefined) => (typeof v === "string" ? v : undefined);
 
@@ -39,9 +39,9 @@ export default async function InCity({ params, searchParams }: PageProps<"/in/[c
               key={k}
               href={`/in/${city.slug}?kind=${k}`}
               aria-current={k === kind ? "page" : undefined}
-              className={`min-h-11 whitespace-nowrap font-bold ${kinds.length > 3 ? "text-[1.75rem]" : "text-4xl"} [font-stretch:80%] md:text-6xl ${k === kind ? "text-white" : "text-neutral-500 hover:text-neutral-200"}`}
+              className={`relative min-h-11 whitespace-nowrap font-bold ${kinds.length > 3 ? "text-[1.75rem]" : "text-4xl"} [font-stretch:80%] md:text-6xl ${k === kind ? "text-white" : "text-neutral-500 hover:text-neutral-200"}`}
             >
-              {KINDS[k]}
+              {KINDS[k]}<Tapped />
             </Link>
           ))}
         </nav>
@@ -54,9 +54,9 @@ export default async function InCity({ params, searchParams }: PageProps<"/in/[c
                 href={link(d, language)}
                 scroll={false}
                 aria-current={d === open ? "date" : undefined}
-                className={`-mb-px flex min-h-12 shrink-0 items-center border-b-2 px-3 first:pl-0 ${d === open ? "border-ivory text-white" : "border-transparent text-neutral-300 hover:text-white"}`}
+                className={`relative -mb-px flex min-h-12 shrink-0 items-center border-b-2 px-3 first:pl-0 ${d === open ? "border-ivory text-white" : "border-transparent text-neutral-300 hover:text-white"}`}
               >
-                {shortDay(`${d}T12:00:00+05:30`)}
+                {shortDay(`${d}T12:00:00+05:30`)}<Tapped />
               </Link>
             ))}
           </nav>
@@ -70,9 +70,9 @@ export default async function InCity({ params, searchParams }: PageProps<"/in/[c
                 href={link(open ?? undefined, l)}
                 scroll={false}
                 aria-current={l === (language ?? "") ? "true" : undefined}
-                className={`flex min-h-11 shrink-0 items-center gap-1.5 border-b-2 ${l === (language ?? "") ? "border-ivory text-white" : "border-transparent text-neutral-300 hover:text-white"}`}
+                className={`relative flex min-h-11 shrink-0 items-center gap-1.5 border-b-2 ${l === (language ?? "") ? "border-ivory text-white" : "border-transparent text-neutral-300 hover:text-white"}`}
               >
-                {l || "All"} <span className="text-sm text-neutral-400 tabular-nums">{n}</span>
+                {l || "All"} <span className="text-sm text-neutral-400 tabular-nums">{n}</span><Tapped />
               </Link>
             ))}
           </nav>
@@ -81,7 +81,7 @@ export default async function InCity({ params, searchParams }: PageProps<"/in/[c
         {language && events.length === 0 ? (
           <p className="mt-10 text-lg">No {language} films on this day. <Link className="underline underline-offset-4" href={link(open ?? undefined)}>See them all</Link>.</p>
         ) : events.length === 0 && <p className="mt-10 text-lg">Nothing is listed here yet. Try another day or <Link className="underline underline-offset-4" href="/cities">another city</Link>.</p>}
-        <ul>{events.map((e, i) => <li key={e.slug}>{e.kind === "movie" ? <Film film={e} first={i === 0} /> : <Match match={e} />}</li>)}</ul>
+        {kind === "movie" ? events.length > 0 && <FilmList films={events} /> : <ul>{events.map((e) => <li key={e.slug}><Match match={e} /></li>)}</ul>}
         {kind !== "movie" && events.length > 0 && (
           <p className="mt-10 max-w-prose text-sm text-neutral-300">
             A demo. The {kind === "racing" ? "circuit is" : "teams and grounds are"} real, but the {kind === "racing" ? "race" : "fixtures"}, times and prices are made up, and tickets here won&apos;t get you in.
@@ -100,44 +100,6 @@ export default async function InCity({ params, searchParams }: PageProps<"/in/[c
         )}
       </main>
     </>
-  );
-}
-
-function Film({ film, first }: { film: Listed; first: boolean }) {
-  return (
-    <article className="grid grid-cols-[7rem_1fr] gap-x-4 gap-y-5 border-b border-neutral-800 py-8 md:grid-cols-[15rem_1fr] md:grid-rows-[auto_1fr] md:gap-x-10 md:gap-y-7 md:py-12">
-      <div className="relative aspect-2/3 overflow-hidden md:row-span-2">
-        <Image src={film.poster ?? `/films/${film.slug}-poster.webp`} alt={`Poster for ${film.title}`} fill priority={first} sizes="(min-width: 768px) 240px, 112px" className="object-cover" />
-        {/* Real posters already carry their title. */}
-        {!film.poster && <p lang={film.language ? LANG[film.language] : undefined} aria-hidden className="absolute inset-x-0 top-0 bg-linear-to-b from-black/60 to-transparent px-2 pt-2 pb-6 text-center text-xl leading-tight font-bold md:px-4 md:pt-5 md:text-4xl">
-          {film.local_title}
-        </p>}
-      </div>
-      <div>
-        <h2 className="text-3xl leading-none font-bold [font-stretch:80%] md:text-5xl">{film.title}</h2>
-        <p className="mt-2 text-neutral-300">
-          {[film.language, film.genre?.toLowerCase(), film.certificate, film.minutes && length(film.minutes)].filter(Boolean).join(", ")}
-        </p>
-        <p className="mt-2 line-clamp-4 max-w-prose leading-snug">{film.about}</p>
-      </div>
-      <ul className="col-span-2 space-y-5 md:col-span-1">
-        {film.venues.map((v) => (
-          <li key={v.name} className="grid gap-2 md:grid-cols-[13rem_1fr] md:items-center">
-            <p className="leading-tight"><strong className="font-semibold">{v.name}</strong><span className="text-neutral-300 max-md:ml-2 md:block">{v.area}</span></p>
-            <ul className="flex flex-wrap gap-2">
-              {v.shows.map((s) => (
-                <li key={s.id}>
-                  <Link href={`/show/${s.id}`} className="block min-w-24 bg-blank px-3 py-1.5 text-center text-ink outline-offset-2 hover:bg-gold focus-visible:outline-2 focus-visible:outline-white">
-                    <span className="block text-lg leading-tight font-bold">{clock(s.starts_at)}</span>
-                    <span className="block text-sm leading-tight">from {rupees(s.price_from)}</span>
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          </li>
-        ))}
-      </ul>
-    </article>
   );
 }
 

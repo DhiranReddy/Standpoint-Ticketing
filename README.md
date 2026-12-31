@@ -62,6 +62,7 @@ Standpoint is a seat-booking platform for Indian venues: cinemas, cricket and fo
 - Some seats already taken in every show, in groups, so a new one never looks empty
 - Sign in by email, Google or GitHub
 - Your city is asked for once, then remembered in your browser and on your account. Change it at the top of the page
+- Films in several cinemas first, the rest in a short list, with a search and a cinema filter
 - Showtimes by cinema and day, each opening the hall with that film on its screen
 - Hold up to ten seats for five minutes, all or none, with a clock that shows what's left
 - Pay through Razorpay's test mode, then get a signed QR ticket for each seat that works once at the door
