@@ -97,9 +97,9 @@ export function viewFrom(seat: Seat, hall: Hall): View {
 }
 
 /** Sample availability until the booking API exists: repeatable, in small groups like real sales. */
-export function sampleSold(seats: Seat[]): Set<string> {
+export function sampleSold(seats: Seat[], show = 0): Set<string> {
   const sold = new Set<string>();
-  let seed = 7;
+  let seed = 7 + show * 7919;
   const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   for (let i = 0; i < seats.length; i++) {
     if (rand() > 0.13) continue;

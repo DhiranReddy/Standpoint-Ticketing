@@ -4,9 +4,13 @@ See the view from your seat before you book it.
 
 Standpoint is a seat-booking platform for Indian venues: cinemas first, then cricket and football stadiums. You sit in any seat in 3D, compare a few, and pick. The booking engine being built behind it has one job: never sell the same seat twice, even when thousands of people want it at once.
 
+![Choosing a city from railway station boards](docs/images/cities.png)
+
+![Films in Bengaluru with showtimes by cinema](docs/images/films.png)
+
 ![The cinema hall in 3D, with free and taken seats](docs/images/hall.png)
 
-![The view from seat H12, with the film lighting the hall](docs/images/seat-view.png)
+![The view from seat H14 during Carrom, with the film lighting the hall](docs/images/seat-view.png)
 
 ![On a phone: the hall, the rows up close, and the view from a seat](docs/images/phone.png)
 
@@ -19,19 +23,37 @@ Standpoint is a seat-booking platform for Indian venues: cinemas first, then cri
 - Compare up to four seats by view and price
 - A flat seat map that works by keyboard and screen reader, and takes over when a device has no 3D
 
-Booking isn't built yet. Taken seats are sample data, and the venue and film are fictional.
+- Accounts, seven cities, and a rolling week of films, cricket and football
+- Showtimes by cinema and day, each opening the hall with that film on its screen
+
+Booking isn't built yet. Taken seats are sample data. Every venue, team and film is fictional. Matches are listed but can't be opened until their stadiums are built.
 
 ## Run it
 
-Needs Node 22 or newer.
+Needs Docker and Node 22 or newer.
 
 ```bash
+docker compose up --build -d   # database and API
 cd web
 npm install
 npm run dev
 ```
 
-Then open http://localhost:3000. Run the tests with `npm test`.
+Then open http://localhost:3000. The first start fills the database with cities, films and a week of shows.
+
+To run the tests:
+
+```bash
+cd web && npm test
+
+docker compose exec db createdb -U standpoint standpoint_test
+pip install -r api/requirements-dev.txt
+DATABASE_URL=postgresql://standpoint:standpoint@localhost:5433/standpoint_test pytest api
+```
+
+## Accounts
+
+Passwords are hashed with scrypt. The session is a random token in an HTTP-only cookie, and the database keeps only its hash. Eight wrong passwords for one email from one address pause sign-in for 15 minutes. Set `COOKIE_SECURE=1` when serving over HTTPS.
 
 ## How the hall is made
 
@@ -48,7 +70,7 @@ pip install bpy numpy opencv-python
 python tools/bake.py web/venues/cinema.json web/public/venues/cinema --size 2048 --samples 48
 ```
 
-`tools/render_film.py` renders the film on the screen, and `tools/textures.py` draws the fabric, carpet and timber.
+`tools/render_film.py` and `tools/posters.py` render the films and their posters, and `tools/textures.py` draws the fabric, carpet and timber.
 
 ## What's next
 
@@ -67,4 +89,4 @@ It starts at 100. Points come off when the screen fills less than 36° or more t
 
 ## Built with
 
-Next.js, React Three Fiber, three.js, Blender, Tailwind CSS, Vitest. The typeface is Anek, by Ek Type.
+Next.js, FastAPI, Postgres, React Three Fiber, three.js, Blender, Tailwind CSS, Vitest. The typeface is Anek, by Ek Type.

@@ -13,6 +13,7 @@ ap = argparse.ArgumentParser()
 ap.add_argument("out")
 ap.add_argument("--frames", type=int, default=84)
 ap.add_argument("--only", type=int)
+ap.add_argument("--poster", help="write one upright still here instead")
 ap.add_argument("--samples", type=int, default=14)
 a = ap.parse_args()
 
@@ -193,6 +194,17 @@ sc.camera = cam
 cam.location = (0, 0, 2.5)
 cam.rotation_euler = (math.radians(91.6), 0, math.radians(-1.5))
 cam.data.lens, cam.data.clip_end = 44, 8000
+
+if a.poster:
+    cam.location, cam.data.sensor_fit, cam.data.lens = (-2.2, 14, 2.3), "HORIZONTAL", 44
+    cam.rotation_euler = (math.radians(98), 0, math.radians(1.5))
+    sc.render.resolution_x, sc.render.resolution_y, sc.cycles.samples = 640, 960, 96
+    sc.render.image_settings.file_format = "WEBP"
+    sc.render.image_settings.quality = 88
+    sc.frame_set(40)
+    sc.render.filepath = os.path.abspath(a.poster)
+    bpy.ops.render.render(write_still=True)
+    raise SystemExit
 
 os.makedirs(a.out, exist_ok=True)
 for f in [a.only] if a.only else range(1, a.frames + 1):

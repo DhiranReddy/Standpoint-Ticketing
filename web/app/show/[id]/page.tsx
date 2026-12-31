@@ -1,0 +1,46 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import SeatPicker from "@/components/seat-picker";
+import { getShow } from "@/lib/api";
+import { clock, length, longDay, shortDay } from "@/lib/when";
+import { cinema } from "@/venues/cinema";
+
+export async function generateMetadata({ params }: PageProps<"/show/[id]">): Promise<Metadata> {
+  const s = await getShow((await params).id);
+  return { title: `${s.title} at ${s.venue}` };
+}
+
+export default async function ShowPage({ params }: PageProps<"/show/[id]">) {
+  const s = await getShow((await params).id);
+  const back = `/in/${s.city}?kind=${s.kind}`;
+  if (s.started || s.on_sale_at || s.model !== "cinema") {
+    return (
+      <main className="grid min-h-dvh place-items-center p-6">
+        <div className="max-w-md">
+          <h1 className="text-4xl font-bold [font-stretch:80%]">{s.started ? "This show has started" : "Seats aren't on sale yet"}</h1>
+          <p className="mt-2 text-lg">
+            {s.title}, {longDay(s.starts_at)}, {clock(s.starts_at)}.
+            {!s.started && s.on_sale_at ? ` Seats go on sale ${shortDay(s.on_sale_at)}, ${clock(s.on_sale_at)}.` : ""}
+          </p>
+          <Link href={back} className="mt-4 flex min-h-11 items-center underline underline-offset-4">See what else is on in {s.city_name}</Link>
+        </div>
+      </main>
+    );
+  }
+  return (
+    <SeatPicker
+      hall={{ ...cinema, name: s.venue }}
+      show={{
+        id: s.id,
+        film: s.title,
+        media: s.event,
+        about: [s.language, s.format, s.certificate, s.minutes && length(s.minutes)].filter(Boolean).join(", "),
+        when: `${longDay(s.starts_at)}, ${clock(s.starts_at)}`,
+        venueLocal: s.venue_local,
+        lang: s.lang,
+        back,
+        city: s.city_name,
+      }}
+    />
+  );
+}

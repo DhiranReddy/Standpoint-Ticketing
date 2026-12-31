@@ -26,7 +26,20 @@ Details: [docs/plan-week-1-cinema.md](docs/plan-week-1-cinema.md)
 - [x] The side panel is now a ticket, on coloured paper by class
 - [x] Language, format, certificate and show time are on the page
 
+## Getting to a seat (done)
+
+- [x] Sign up, sign in and sign out, with "Look around first" for people who only want to browse
+- [x] Seven cities, on railway station boards in their own scripts
+- [x] Films, cricket and football, each listed only where the city has them
+- [x] Showtimes for the next seven days, by cinema; shows that have started drop off
+- [x] Picking a time opens the hall for that show, with its film on the screen
+- [x] FastAPI and Postgres behind it, with tests
+
 ## Still to improve
+
+- [ ] Matches can't be opened until their stadiums are built (weeks 3 and 5), so they show an on-sale date
+- [ ] Every cinema uses the same hall model
+- [ ] Forgotten passwords: needs an email service, so it waits for launch
 
 - [ ] Measure the frame rate on a real mid-range Android phone
 - [ ] Count the people in front of you in the view score
@@ -34,7 +47,8 @@ Details: [docs/plan-week-1-cinema.md](docs/plan-week-1-cinema.md)
 
 ## Week 2: cinema booking
 
-- [ ] FastAPI service with Postgres; seats, holds, orders and tickets
+- [ ] Tables for seats, holds, orders and tickets
+- [ ] Ask people to sign in when they hold a seat, then bring them back to it
 - [ ] Test first: many buyers grab one seat, exactly one gets it
 - [ ] Hold up to four seats for 5 minutes, all or none
 - [ ] Razorpay test payment, confirmed by signed webhook; repeats change nothing
@@ -59,7 +73,6 @@ Details: [docs/plan-week-1-cinema.md](docs/plan-week-1-cinema.md)
 ## Week 5: football stadium
 
 - [ ] Rectangular bowl shape on the same engine
-- [ ] Pick a city, then a film or match
 
 ## Week 6: launch
 

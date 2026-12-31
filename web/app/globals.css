@@ -1,9 +1,14 @@
 @import "tailwindcss";
 @import "@fontsource-variable/anek-latin/wdth.css";
-@import "@fontsource/anek-kannada/kannada-600.css";
+@import "@fontsource/anek-kannada/kannada-700.css";
+@import "@fontsource/anek-telugu/telugu-700.css";
+@import "@fontsource/anek-tamil/tamil-700.css";
+@import "@fontsource/anek-devanagari/devanagari-700.css";
+@import "@fontsource/anek-bangla/bengali-700.css";
+@import "@fontsource/anek-malayalam/malayalam-700.css";
 
 @theme inline {
-  --font-sans: "Anek Latin Variable", "Anek Kannada", system-ui, sans-serif;
+  --font-sans: "Anek Latin Variable", "Anek Kannada", "Anek Telugu", "Anek Tamil", "Anek Devanagari", "Anek Bangla", "Anek Malayalam", system-ui, sans-serif;
   --color-ink: #1d1413;
   --color-velvet: #7d1f28;
   --color-ivory: #ecd9b4;
@@ -12,6 +17,13 @@
   --color-silver: #b9d3c6;
   --color-gold: #f0cb5f;
   --color-recliner: #eea9a3;
+  /* Railway station boards. */
+  --color-board: #f3c11b;
+}
+
+button,
+a {
+  cursor: pointer;
 }
 
 :root {

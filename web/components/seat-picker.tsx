@@ -1,6 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
+import Link from "next/link";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { buildSeats, sampleSold, viewFrom, type Hall, type Seat, type View } from "@/lib/venue";
 import SeatMap from "./seat-map";
@@ -10,7 +11,18 @@ const Hall3D = dynamic(() => import("./hall-3d"), {
   loading: () => <p className="grid h-full place-items-center text-neutral-300">Opening the hall…</p>,
 });
 
-export type Show = { film: string; about: string; when: string; hallKannada: string };
+export type Show = {
+  id: number;
+  film: string;
+  /** Names the picture on the screen: /films/<media>-still.webp, or a video. */
+  media: string;
+  about: string;
+  when: string;
+  venueLocal: string | null;
+  lang: string;
+  back: string;
+  city: string;
+};
 
 const MAX_SEATS = 4;
 const rupees = new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 0 });
@@ -30,7 +42,7 @@ function verdict(v: View): string {
 
 export default function SeatPicker({ hall, show }: { hall: Hall; show: Show }) {
   const seats = useMemo(() => buildSeats(hall), [hall]);
-  const sold = useMemo(() => sampleSold(seats), [seats]);
+  const sold = useMemo(() => sampleSold(seats, show.id), [seats, show.id]);
   const can3D = useSyncExternalStore(never, hasWebGL, () => true);
   const [wantMap, setWantMap] = useState(false);
   const [seated, setSeated] = useState<Seat | null>(null);
@@ -91,7 +103,7 @@ export default function SeatPicker({ hall, show }: { hall: Hall; show: Show }) {
             aria-label="3D hall. Arrow keys look around, plus and minus zoom, Escape goes back. The seat map lists every seat."
             className="absolute inset-0 outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ivory"
           >
-            <Hall3D hall={hall} seats={seats} sold={sold} picked={picked} seated={seated} near={near} covered={covered} onSeat={setSeated} onNear={setNear} />
+            <Hall3D hall={hall} media={show.media} seats={seats} sold={sold} picked={picked} seated={seated} near={near} covered={covered} onSeat={setSeated} onNear={setNear} />
             {!seated && <div aria-hidden className="pointer-events-none absolute inset-x-0 bottom-0 h-28 bg-linear-to-t from-black to-transparent md:hidden" />}
             {seated || near ? (
               <button type="button" onClick={back} className="absolute bottom-3 left-3 min-h-11 bg-black/75 px-4 text-base text-white hover:bg-black md:bottom-6 md:left-6">
@@ -103,6 +115,7 @@ export default function SeatPicker({ hall, show }: { hall: Hall; show: Show }) {
 
         <header className={`pointer-events-none absolute inset-x-0 top-0 flex items-start justify-between gap-4 p-4 md:p-6 ${showMap ? "bg-black" : "bg-linear-to-b from-black/80 to-transparent pb-10"}`} style={{ right: covered }}>
           <div>
+            <Link href={show.back} className="pointer-events-auto -mt-3 flex min-h-11 w-fit items-center text-sm underline underline-offset-4 md:text-base">All shows in {show.city}</Link>
             <h1 className="text-2xl leading-none font-bold [font-stretch:80%] md:text-4xl">{show.film}</h1>
             <p className="mt-1.5 text-sm text-neutral-200 md:text-base">{show.about}</p>
           </div>
@@ -122,7 +135,7 @@ export default function SeatPicker({ hall, show }: { hall: Hall; show: Show }) {
         <div className={`stub-bottom px-5 pt-4 pb-3 ${paper}`}>
         <p className="flex items-baseline justify-between gap-3 leading-tight font-semibold">
           <span>{hall.name}</span>
-          <span lang="kn" className="shrink-0">{show.hallKannada}</span>
+          {show.venueLocal && <span lang={show.lang} className="shrink-0">{show.venueLocal}</span>}
         </p>
         <p className="text-sm">{show.when}</p>
         </div>

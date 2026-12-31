@@ -10,6 +10,8 @@ import { EYE_HEIGHT, type Hall, type Seat } from "@/lib/venue";
 
 type Props = {
   hall: Hall;
+  /** Which film is on the screen. */
+  media: string;
   seats: Seat[];
   sold: Set<string>;
   picked: string[];
@@ -44,7 +46,7 @@ function exitSign() {
   return new THREE.CanvasTexture(c);
 }
 
-function Room({ bake, hall }: { bake: Bake; hall: Hall }) {
+function Room({ bake, hall, media }: { bake: Bake; hall: Hall; media: string }) {
   const front = useRef<THREE.Group>(null!);
   const material = useMemo(() => {
     // The exit door sits two wall bays from the front; see the side walls in tools/hall.py.
@@ -69,36 +71,52 @@ function Room({ bake, hall }: { bake: Bake; hall: Hall }) {
       <mesh geometry={bake.hall.room} material={material} />
       <group ref={front}>
         <mesh geometry={bake.hall.front} material={material} />
-        <Film hall={hall} />
+        <Film hall={hall} media={media} />
       </group>
     </>
   );
 }
 
-function Film({ hall }: { hall: Hall }) {
+/** Films with footage. The rest show a still that drifts slowly. */
+const FOOTAGE: Record<string, string> = { "salt-coast": "/venues/film.mp4" };
+
+function usePicture(media: string) {
+  const picture = useMemo(() => {
+    const footage = FOOTAGE[media];
+    if (!footage) {
+      const image = new Image();
+      image.src = `/films/${media}-still.webp`;
+      const map = new THREE.Texture(image);
+      map.colorSpace = THREE.SRGBColorSpace;
+      image.onload = () => (map.needsUpdate = true);
+      return { map, source: image, video: null, ready: () => image.complete && image.naturalWidth > 0 };
+    }
+    const video = document.createElement("video");
+    Object.assign(video, { src: footage, loop: true, muted: true, playsInline: true, preload: "auto" });
+    const map = new THREE.VideoTexture(video);
+    map.colorSpace = THREE.SRGBColorSpace;
+    return { map, source: video, video, ready: () => video.readyState >= 2 };
+  }, [media]);
+  useEffect(() => {
+    const { video } = picture;
+    if (!video) return;
+    if (reducedMotion()) video.currentTime = 2;
+    else video.play().catch(() => {}); // Autoplay refused: the first frame stays up.
+    return () => video.pause();
+  }, [picture]);
+  return picture;
+}
+
+function Film({ hall, media }: { hall: Hall; media: string }) {
   const { width, height, bottom } = hall.screen;
-  const video = useMemo(() => {
-    const v = document.createElement("video");
-    Object.assign(v, { src: "/venues/film.mp4", loop: true, muted: true, playsInline: true, preload: "auto" });
-    return v;
-  }, []);
-  const map = useMemo(() => {
-    const t = new THREE.VideoTexture(video);
-    t.colorSpace = THREE.SRGBColorSpace;
-    return t;
-  }, [video]);
+  const picture = usePicture(media);
+  const still = useMemo(() => reducedMotion(), []);
   const geometry = useMemo(() => {
     const g = new THREE.PlaneGeometry(width, height, 24, 1);
     const p = g.attributes.position;
     for (let i = 0; i < p.count; i++) p.setZ(i, 0.35 * (p.getX(i) / (width / 2)) ** 2 - 0.12);
     return g;
   }, [width, height]);
-
-  useEffect(() => {
-    if (reducedMotion()) video.currentTime = 1;
-    else video.play().catch(() => {}); // Autoplay refused: the first frame stays up.
-    return () => video.pause();
-  }, [video]);
 
   // The hall is lit by the average colour of the picture.
   const probe = useMemo(() => {
@@ -107,11 +125,17 @@ function Film({ hall }: { hall: Hall }) {
     c.height = 4;
     return { g: c.getContext("2d", { willReadFrequently: true })!, wait: 0, to: new THREE.Color(0.9, 0.6, 0.5), px: new THREE.Color() };
   }, []);
-  useFrame((_, dt) => {
+  useFrame(({ clock }, dt) => {
+    if (!picture.video && !still) {
+      const t = clock.elapsedTime * 0.05;
+      const k = 0.9 - 0.04 * Math.sin(t);
+      picture.map.repeat.set(k, k);
+      picture.map.offset.set((1 - k) * (0.5 + 0.45 * Math.sin(t * 1.3)), (1 - k) * (0.5 + 0.3 * Math.cos(t)));
+    }
     probe.wait -= dt;
-    if (probe.wait < 0 && video.readyState >= 2) {
+    if (probe.wait < 0 && picture.ready()) {
       probe.wait = 0.3;
-      probe.g.drawImage(video, 0, 0, 8, 4);
+      probe.g.drawImage(picture.source, 0, 0, 8, 4);
       const d = probe.g.getImageData(0, 0, 8, 4).data;
       probe.to.setRGB(0, 0, 0);
       for (let i = 0; i < d.length; i += 4) probe.to.add(probe.px.setRGB(d[i] / 255, d[i + 1] / 255, d[i + 2] / 255, THREE.SRGBColorSpace));
@@ -122,7 +146,7 @@ function Film({ hall }: { hall: Hall }) {
 
   return (
     <mesh geometry={geometry} position={[0, bottom + height / 2, 0]}>
-      <meshBasicMaterial map={map} toneMapped={false} />
+      <meshBasicMaterial map={picture.map} toneMapped={false} />
     </mesh>
   );
 }
@@ -200,7 +224,7 @@ function SeatGroup({ light, seats, sold, picked, seated, screenAt, detail, onTap
   );
 }
 
-function Seats({ bake, hall, seats, sold, picked, seated, near, onSeat, onNear }: Omit<Props, "covered"> & { bake: Bake }) {
+function Seats({ bake, hall, seats, sold, picked, seated, near, onSeat, onNear }: Omit<Props, "covered" | "media"> & { bake: Bake }) {
   const camera = useThree((s) => s.camera);
   const element = useThree((s) => s.gl.domElement);
   const groups = useMemo(() => bake.seats.map((b) => seats.filter((s) => b.sections.includes(s.section))), [bake, seats]);
@@ -388,7 +412,7 @@ function Scene(props: Props) {
   const bake = use(loadBake("cinema"));
   return (
     <>
-      <Room bake={bake} hall={props.hall} />
+      <Room bake={bake} hall={props.hall} media={props.media} />
       <Seats {...props} bake={bake} />
     </>
   );
