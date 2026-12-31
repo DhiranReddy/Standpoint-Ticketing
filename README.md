@@ -4,6 +4,32 @@ See the view from your seat before you book it.
 
 Standpoint is a seat-booking platform for Indian venues: cinemas first, then cricket and football stadiums. You sit in any seat in 3D, compare a few, and pick. The booking engine behind it has one job: never sell the same seat twice, even when thousands of people want it at once.
 
+[![From the whole ground to one seat](docs/images/demo.gif)](docs/demo.mp4)
+
+[Watch a full booking, from sign-up to ticket](docs/demo.mp4) (73 seconds).
+
+## The test that matters
+
+5,000 simulated buyers rushed one cricket match, on one laptop:
+
+| | |
+|---|---|
+| Seats sold twice | 0 of 11,049 |
+| Requests that failed | 0 of 125,473 |
+| Time to answer a hold, for 95% of them | 6 ms or less (the goal was 300 ms) |
+
+[How it was run, what broke, and what was fixed](docs/rush.md). It ran on a laptop, not on the free hosting described below, which is far smaller.
+
+## Pictures
+
+![A cricket ground in 3D, with its stands, roofs and streets](docs/images/ground.jpg)
+
+![One stand up close, before picking a block](docs/images/stand.jpg)
+
+![The view from seat H15, with its price, view score and when the sun leaves it](docs/images/ground-seat.jpg)
+
+![The ticket, with a QR code that works once at the door](docs/images/ticket.png)
+
 ![Choosing a city from railway station boards](docs/images/cities.png)
 
 ![Films in Bengaluru with showtimes by cinema](docs/images/films.png)
@@ -16,20 +42,19 @@ Standpoint is a seat-booking platform for Indian venues: cinemas first, then cri
 
 ## What works today
 
-- A 243-seat cinema hall, generated from [one config file](web/venues/cinema.ts)
+- A 243-seat cinema hall, generated from [one config file](web/venues/cinema.ts), used by every cinema
 - Tap any seat to fly to it, then drag, pinch or use the arrow keys to look around
 - The house lights fall when you sit, and the film lights the room
 - A view score for every seat, from how wide the screen looks, how far off centre you are, and how much you look up
 - Compare up to ten seats by view and price
 - A flat seat map that works by keyboard and screen reader, and takes over when a device has no 3D
-
 - A cricket and a football ground in each of the seven cities, up to 67,000 seats, with stands, tiers, roofs and streets that follow real ones. Pick a stand to see all of it, then a block, then a seat, and see how far off the pitch is and when the sun leaves you. [What's measured and what's estimated](docs/grounds.md)
 - Accounts, seven cities, and a rolling week of films, with cricket and football fixtures in every city
 - Showtimes by cinema and day, each opening the hall with that film on its screen
 - Hold up to ten seats for five minutes, all or none, with a clock that shows what's left
 - Pay through Razorpay's test mode, then get a signed QR ticket for each seat that works once at the door
 - Seats other people take fold up while you watch
-- When a sale is busy, a waiting line in arrival order that shows your number. [5,000 simulated buyers rushed one match](docs/rush.md): no seat sold twice, and 95% of holds answered within 6 ms on one laptop
+- When a sale is busy, a waiting line in arrival order that shows your number
 - With a free TMDB key: every film TMDB lists in Indian theatres now, with each city's own language first and a language filter, their pictures on the hall's screen, and their trailers from your seat
 
 Payments are test payments, so no real money moves. Every venue name and team is fictional, and so is every showtime. The films are real if you add a TMDB key, and made up if you don't. Stadium map data © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors.
@@ -126,6 +151,16 @@ DATABASE_URL=postgresql://localhost:5432/standpoint_test api/.venv/bin/pytest ap
 
 With Docker's database instead, make it with `docker compose exec db createdb -U standpoint standpoint_test` and use `postgresql://standpoint:standpoint@localhost:5433/standpoint_test`.
 
+## Put it online
+
+[render.yaml](render.yaml) describes the site, the API and the database for [Render](https://render.com), all on free plans.
+
+1. Fork this repository, then in Render choose New, then Blueprint, and pick your fork.
+2. Render asks for four keys. All are optional: `TMDB_API_KEY` for real films, and the three `RAZORPAY_` ones for test payments. Without them the films are made up and nobody can pay.
+3. For payments, add a webhook in Razorpay's test mode to `https://<your site>/api/razorpay/webhook`, as in [Paying](#paying).
+
+Free plans have limits: the site and the API each sleep after 15 quiet minutes and take about a minute to wake, and [the free database expires after 30 days](https://render.com/docs/free).
+
 ## How a seat is never sold twice
 
 Every seat somebody has is one row in `show_seats`, and its primary key is the show and the seat. Holding seats is a single insert that can only replace a row whose five minutes are up. If it gets fewer seats than were asked for, the whole transaction is undone. So when forty people press the button together, Postgres picks one, and the [tests](api/tests/test_booking.py) check that it does.
@@ -134,7 +169,7 @@ A seat is sold only when Razorpay's signed webhook arrives, never because the br
 
 ## Accounts
 
-Passwords are hashed with scrypt. The session is a random token in an HTTP-only cookie, and the database keeps only its hash. Eight wrong passwords for one email from one address pause sign-in for 15 minutes. Set `COOKIE_SECURE=1` when serving over HTTPS; the API then also insists on a `TICKET_SECRET`, which signs the tickets.
+Passwords are hashed with scrypt. The session is a random token in an HTTP-only cookie, and the database keeps only its hash. Eight wrong passwords for one email from one address pause sign-in for 15 minutes, and so do fifty from anywhere. Set `COOKIE_SECURE=1` when serving over HTTPS; the API then also insists on a `TICKET_SECRET`, which signs the tickets.
 
 ## How the hall is made
 
@@ -157,16 +192,15 @@ python tools/bake.py web/venues/cinema.json web/public/venues/cinema --size 2048
 
 Each ground is one file in [web/venues](web/venues) that the site and the API both read. `tools/grounds.py` writes them, and `tools/around.py` fetches the streets and buildings around each from OpenStreetMap. The site builds every stand, roof and seat from that file in the browser. [docs/grounds.md](docs/grounds.md) has the sources.
 
-## What's next
+## Known limits
 
-1. ~~Cinema in 3D~~
-2. ~~Cinema booking: seat holds, test payments, QR tickets, live seat status~~
-3. ~~Cricket stadiums in all seven cities~~
-4. ~~The rush: a waiting line and a 5,000-buyer test, [results published](docs/rush.md)~~
-5. ~~Football stadiums on the same engine~~
-6. Launch
+- The frame rate hasn't been measured on a real mid-range Android phone.
+- Payments have only been tried with the stand-in, not with real Razorpay test keys.
+- A forgotten password can't be reset, because that needs an email service.
+- Every cinema uses the same hall.
+- The Delhi cricket ground has at least 19% fewer seats than the published figures, which disagree with each other.
 
-The full plan is in [PLAN.md](PLAN.md), and the design is in [docs/design.md](docs/design.md).
+The goals and booking rules are in [docs/design.md](docs/design.md).
 
 ## How the view score works
 

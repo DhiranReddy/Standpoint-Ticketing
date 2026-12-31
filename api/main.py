@@ -31,7 +31,7 @@ DATABASE_URL = os.environ.get("DATABASE_URL", "postgresql://standpoint:standpoin
 SECURE = os.environ.get("COOKIE_SECURE", "0") == "1"
 SITE_URL = os.environ.get("SITE_URL", "http://localhost:3000")
 COOKIE = "standpoint_session"
-TRIES, WINDOW = 8, timedelta(minutes=15)
+TRIES, TRIES_ANYWHERE, WINDOW = 8, 50, timedelta(minutes=15)
 
 if SECURE and "TICKET_SECRET" not in os.environ:
     raise RuntimeError("Set TICKET_SECRET to a long random value, or anyone could print tickets")
@@ -149,12 +149,13 @@ def sign_up(body: SignUp, response: Response, db: Db):
 
 @app.post("/api/sign-in")
 def sign_in(body: SignIn, request: Request, response: Response):
-    # ponytail: keyed on email plus the direct peer; read the proxy's client address once deployed behind one.
-    key = f"{body.email}|{request.client.host if request.client else ''}"
+    # Behind a host the direct caller is always the host, so use the address it passes on. That can be faked, hence the second limit.
+    peer = request.client.host if request.client else ""
+    key = f"{body.email}|{request.headers.get('x-forwarded-for', peer).split(',')[0].strip()[:64]}"
     with pool.connection() as db:
         db.execute("DELETE FROM failed_logins WHERE at < now() - %s", (WINDOW,))
-        failed = db.execute("SELECT count(*) AS n FROM failed_logins WHERE key = %s", (key,)).fetchone()["n"]
-    if failed >= TRIES:
+        failed = db.execute("SELECT count(*) FILTER (WHERE key = %s) AS here, count(*) AS anywhere FROM failed_logins WHERE starts_with(key, %s)", (key, body.email + "|")).fetchone()
+    if failed["here"] >= TRIES or failed["anywhere"] >= TRIES_ANYWHERE:
         raise HTTPException(429, "Too many wrong passwords. Try again in 15 minutes.")
     with pool.connection() as db:
         user = db.execute("SELECT id, name, email, password FROM users WHERE email = %s", (body.email,)).fetchone()

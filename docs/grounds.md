@@ -52,7 +52,7 @@ Numbers in the second column are OpenStreetMap way ids.
 
 | Ground | Outline | Stands and photos from | Least certain |
 |---|---|---|---|
-| Bengaluru cricket | [28126916](https://www.openstreetmap.org/way/28126916) | [Royal Challengers' seating plan and photos](https://shop.royalchallengers.com/ticket/standview) | Rows per stand. More in [the week 3 notes](plan-week-3-cricket.md) |
+| Bengaluru cricket | [28126916](https://www.openstreetmap.org/way/28126916) | [Royal Challengers' seating plan and photos](https://shop.royalchallengers.com/ticket/standview) | Rows per stand. More [below](#bengaluru-cricket-in-detail) |
 | Hyderabad cricket | [121391182](https://www.openstreetmap.org/way/121391182) | Fan and ticket plans, the state association's photos | Row counts |
 | Chennai cricket | [29267109](https://www.openstreetmap.org/way/29267109) | Published plan with seat counts, photos | Row counts in the new stands |
 | Mumbai cricket | [511774445](https://www.openstreetmap.org/way/511774445) | Press seating plans, aerial photos | Heights of the levels |
@@ -78,3 +78,16 @@ python3 tools/around.py kochi-cricket
 ```
 
 The tests in `web/lib/stadium.test.ts` check every ground: no two seats share a space, no seat is on the field or outside the wall, and there is headroom under every tier and roof.
+
+## Bengaluru cricket in detail
+
+| What | Where it comes from |
+|---|---|
+| Centre, playing area (69.5 m radius), outer wall (about 106 m), four floodlight masts | [OpenStreetMap](https://www.openstreetmap.org/way/28126916), © OpenStreetMap contributors, ODbL |
+| Stand names, order, and which sit on the upper tier | [Royal Challengers' 2026 seating plan](https://shop.royalchallengers.com/ticket/standview), checked against the state association's October 2026 [gate map](https://pitchvaani.com/ground-stories/m-chinnaswamy-stadium-seating-arrangement.html) |
+| Where the roofs start and stop, and the angle of the pitch | Aerial view, measured from the mapped centre, good to about 3° |
+| Yellow and red seats below, blue above, columns at the aisles, walkways, lounges behind D, concrete floors of the pavilion | The club's own photo from each stand |
+| Lettered rows, 32 seats to a block, row O just behind the walkway in the platinum lounge | Row tags readable in the same photos |
+| 33,800 seats | The cricket board's venue profile, as quoted by the gate map page. Other sources say 32,000 to 40,000 |
+
+**Estimated:** rows in each stand (counted from photos where they show, then fitted to 33,800), heights, and so the exact seat numbers and minutes of shade. Prices are ours.

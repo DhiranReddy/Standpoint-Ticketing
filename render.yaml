@@ -1,0 +1,48 @@
+# The whole site on Render. In the dashboard choose New, then Blueprint, and point it at this repository.
+# Free plans: the site and API sleep after 15 quiet minutes, and a free database is deleted after 30 days.
+databases:
+  - name: standpoint-db
+    plan: free
+    region: singapore
+    postgresMajorVersion: "18"
+    ipAllowList: []
+
+services:
+  - type: web
+    name: standpoint-api
+    runtime: python
+    plan: free
+    region: singapore
+    buildCommand: pip install -r api/requirements.txt
+    startCommand: cd api && uvicorn main:app --host 0.0.0.0 --port $PORT --timeout-keep-alive 75
+    healthCheckPath: /openapi.json
+    buildFilter:
+      paths: [api/**, web/venues/**]
+      ignoredPaths: [api/tests/**]
+    envVars:
+      - { key: PYTHON_VERSION, value: 3.13.5 }
+      - { key: DATABASE_URL, fromDatabase: { name: standpoint-db, property: connectionString } }
+      - { key: COOKIE_SECURE, value: "1" }
+      - { key: TICKET_SECRET, generateValue: true }
+      # A tenth of a processor, so fewer people choose at once than on a real server.
+      - { key: ROOM, value: "50" }
+      - { key: SITE_URL, fromService: { name: standpoint-tickets, type: web, envVarKey: RENDER_EXTERNAL_URL } }
+      # Type these in the dashboard. Without them you get made-up films, and Pay says payments aren't set up.
+      - { key: TMDB_API_KEY, sync: false }
+      - { key: RAZORPAY_KEY_ID, sync: false }
+      - { key: RAZORPAY_KEY_SECRET, sync: false }
+      - { key: RAZORPAY_WEBHOOK_SECRET, sync: false }
+
+  - type: web
+    name: standpoint-tickets
+    runtime: node
+    plan: free
+    region: singapore
+    rootDir: web
+    buildCommand: npm ci --include=dev && npm run build
+    startCommand: npm start
+    healthCheckPath: /favicon.ico
+    envVars:
+      - { key: NODE_VERSION, value: "22" }
+      # Read while building: the site passes /api on to this address.
+      - { key: API_URL, fromService: { name: standpoint-api, type: web, envVarKey: RENDER_EXTERNAL_URL } }

@@ -76,6 +76,7 @@ export default function AccountForm({ next }: { next: string }) {
           {shown ? "Hide" : "Show"}<span className="sr-only"> password</span>
         </button>
       </div>
+      {joining && <p className="leading-snug">Standpoint is a demo. A made-up email works, and please don&apos;t use a password you use anywhere else.</p>}
       <p role="alert" className="font-semibold text-[#8a0f1b] empty:hidden">{errors.form}</p>
       <button type="submit" disabled={busy} className="min-h-12 w-full bg-ink px-4 text-lg font-semibold text-white hover:bg-black disabled:opacity-70">
         {busy ? "One moment…" : joining ? "Create account" : "Sign in"}

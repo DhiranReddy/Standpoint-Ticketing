@@ -44,6 +44,23 @@ def test_guessing_is_stopped(api):
     assert api.post("/api/sign-in", json=ME).status_code == 429
 
 
+def test_someone_else_guessing_does_not_lock_you_out(api):
+    """Behind a host every request comes from the same machine, so the caller is told apart by the address it passes on."""
+    api.post("/api/sign-up", json=ME)
+    guess = lambda who: api.post("/api/sign-in", json={"email": ME["email"], "password": "guess-guess"}, headers={"x-forwarded-for": f"{who}, 10.0.0.1"}).status_code  # noqa: E731
+    for _ in range(main.TRIES):
+        assert guess("203.0.113.5") == 401
+    assert guess("203.0.113.5") == 429
+    assert api.post("/api/sign-in", json=ME, headers={"x-forwarded-for": "198.51.100.7, 10.0.0.1"}).status_code == 200
+
+
+def test_changing_address_does_not_give_endless_guesses(api, monkeypatch):
+    monkeypatch.setattr(main, "TRIES_ANYWHERE", 5)
+    api.post("/api/sign-up", json=ME)
+    codes = [api.post("/api/sign-in", json={"email": ME["email"], "password": "guess-guess"}, headers={"x-forwarded-for": f"203.0.113.{n}"}).status_code for n in range(6)]
+    assert codes == [401] * 5 + [429]
+
+
 def test_expired_session(api):
     api.post("/api/sign-up", json=ME)
     with main.pool.connection() as db:

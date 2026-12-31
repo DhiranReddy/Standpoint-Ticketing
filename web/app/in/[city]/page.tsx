@@ -83,10 +83,14 @@ export default async function InCity({ params, searchParams }: PageProps<"/in/[c
         ) : events.length === 0 && <p className="mt-10 text-lg">Nothing is listed here yet. Try another day or <Link className="underline underline-offset-4" href="/cities">another city</Link>.</p>}
         <ul>{events.map((e, i) => <li key={e.slug}>{e.kind === "movie" ? <Film film={e} first={i === 0} /> : <Match match={e} />}</li>)}</ul>
         {events.some((e) => e.poster) && (
-          <p className="mt-10 max-w-prose text-sm text-neutral-300">
+          <div className="mt-10 flex max-w-prose items-start gap-5 text-sm text-neutral-300">
+          {/* eslint-disable-next-line @next/next/no-img-element -- a small SVG gains nothing from resizing */}
+          <img src="/tmdb.svg" alt="TMDB" width={56} height={40} className="mt-1 shrink-0" />
+          <p>
             The films are really in theatres. The cinemas and showtimes are made up, and tickets here won&apos;t get you in anywhere.
             Film details and pictures come from <a href="https://www.themoviedb.org" className="underline underline-offset-4">TMDB</a>. This product uses the TMDB API but is not endorsed or certified by TMDB.
           </p>
+          </div>
         )}
       </main>
     </>
