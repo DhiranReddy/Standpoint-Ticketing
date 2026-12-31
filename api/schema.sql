@@ -22,6 +22,8 @@ CREATE TABLE IF NOT EXISTS cities (
   lang text NOT NULL,
   position int NOT NULL
 );
+-- Asked for once, then remembered.
+ALTER TABLE users ADD COLUMN IF NOT EXISTS city text REFERENCES cities;
 CREATE TABLE IF NOT EXISTS venues (
   slug text PRIMARY KEY,
   city text NOT NULL REFERENCES cities,

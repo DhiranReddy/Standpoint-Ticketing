@@ -10,4 +10,4 @@ export const length = (minutes: number) => `${Math.floor(minutes / 60)} hr ${min
 export const rupees = (n: number) => `₹${n.toLocaleString("en-IN")}`;
 
 /** Only paths on this site, so a crafted link can't send people elsewhere after signing in. */
-export const safePath = (p: string | undefined) => (p && /^\/(?![/\\])/.test(p) ? p : "/cities");
+export const safePath = (p: string | undefined) => (p && /^\/(?![/\\])/.test(p) ? p : "/in");

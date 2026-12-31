@@ -9,5 +9,5 @@ test("times are shown in India, wherever the server is", () => {
 
 test("signing in only ever returns to this site", () => {
   expect(safePath("/bengaluru?kind=movie")).toBe("/bengaluru?kind=movie");
-  for (const bad of ["https://evil.example", "//evil.example", "/\\evil.example", "javascript:alert(1)", "", undefined]) expect(safePath(bad)).toBe("/cities");
+  for (const bad of ["https://evil.example", "//evil.example", "/\\evil.example", "javascript:alert(1)", "", undefined]) expect(safePath(bad)).toBe("/in");
 });

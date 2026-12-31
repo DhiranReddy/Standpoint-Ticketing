@@ -123,7 +123,7 @@ def test_a_sign_in_that_fails_goes_back_and_says_why(api, people):
 @pytest.mark.parametrize("next", ["https://evil.example", "//evil.example", "/\\evil.example", "tickets", "/a\nb"])
 def test_signing_in_never_leaves_the_site(api, people, next):
     api.get("/api/auth/google", params={"next": next}, follow_redirects=False)
-    assert api.get("/api/auth/callback", params={"code": "asha-code"}, follow_redirects=False).headers["location"] == f"{main.SITE_URL}/cities"
+    assert api.get("/api/auth/callback", params={"code": "asha-code"}, follow_redirects=False).headers["location"] == f"{main.SITE_URL}/in"
 
 
 def test_expired_session(api, people):
@@ -131,6 +131,42 @@ def test_expired_session(api, people):
     with main.pool.connection() as db:
         db.execute("UPDATE sessions SET expires_at = now() - interval '1 second'")
     assert api.get("/api/me").json() is None
+
+
+def choose(api, city, **more):
+    return api.post("/api/city", data={"city": city, **more}, follow_redirects=False)
+
+
+def test_a_city_is_asked_for_once(api):
+    assert api.get("/api/city").json() is None
+    r = choose(api, "chennai")
+    assert r.status_code == 303 and r.headers["location"] == "/in/chennai"
+    assert api.get("/api/city").json()["name"] == "Chennai"
+    assert choose(api, "kolkata", kind="football").headers["location"] == "/in/kolkata?kind=football"
+    assert api.get("/api/city").json()["slug"] == "kolkata", "choosing again changes it"
+
+
+def test_a_city_chosen_before_signing_in_follows_the_account(api, people):
+    choose(api, "chennai")
+    sign_in(api)
+    api.cookies.clear()
+    sign_in(api)
+    assert api.get("/api/city").json()["slug"] == "chennai", "another device doesn't ask again"
+    choose(api, "delhi")
+    api.cookies.clear()
+    choose(api, "mumbai")
+    sign_in(api)
+    assert api.get("/api/city").json()["slug"] == "delhi", "the account's own choice wins over whoever used this browser before"
+
+
+def test_a_made_up_city_is_never_remembered(api, people):
+    sign_in(api)
+    assert choose(api, "//evil.example").status_code == 404
+    assert choose(api, "delhi", kind="//evil.example").headers["location"] == "/in/delhi"
+    api.post("/api/sign-out")
+    api.cookies.set(main.CITY, "atlantis")
+    assert api.get("/api/city").json() is None
+    assert sign_in(api).status_code == 201
 
 
 def test_every_city_has_films_all_week(api):

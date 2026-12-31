@@ -1,15 +1,15 @@
 import Link from "next/link";
-import type { City, User } from "@/lib/api";
+import type { City, Kind, User } from "@/lib/api";
 import Mark from "./mark";
 import SignOut from "./sign-out";
 
-export default function TopBar({ user, city, here }: { user: User | null; city?: City; here: string }) {
+export default function TopBar({ user, city, kind, here }: { user: User | null; city?: City | null; kind?: Kind; here: string }) {
   return (
     <header className="mx-auto flex min-h-16 max-w-6xl items-center gap-x-5 px-4 md:px-8">
-      <Link href={city ? `/in/${city.slug}` : "/cities"} className="flex min-h-11 items-center gap-2.5 text-xl font-bold [font-stretch:80%]"><Mark className="h-6" />Standpoint</Link>
+      <Link href={city ? `/in/${city.slug}` : "/in"} className="flex min-h-11 items-center gap-2.5 text-xl font-bold [font-stretch:80%]"><Mark className="h-6" />{/* A signed-in phone has no room for the name as well. */}<span className={user && city ? "max-sm:sr-only" : ""}>Standpoint</span></Link>
       {city && (
-        <Link href="/cities" className="flex min-h-11 items-center text-neutral-300 underline decoration-neutral-600 underline-offset-4 hover:text-white">
-          {city.name}<span className="sr-only">, change city</span>
+        <Link href={kind ? `/cities?kind=${kind}` : "/cities"} className="group flex min-h-11 items-center gap-2 text-neutral-300 hover:text-white">
+          {city.name}<span className="sr-only">, </span><span className="text-sm underline decoration-neutral-500 underline-offset-4 group-hover:decoration-white">Change<span className="sr-only"> city</span></span>
         </Link>
       )}
       <div className="ml-auto flex items-center gap-4">

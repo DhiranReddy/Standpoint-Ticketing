@@ -38,6 +38,8 @@ async function get<T>(path: string): Promise<T> {
 }
 
 export const getCities = () => get<City[]>("/cities");
+/** The city this person picked, once they have. */
+export const getCity = () => get<City | null>("/city");
 export const getShow = (id: string) => get<Show>(`/shows/${encodeURIComponent(id)}`);
 export const getSeats = (id: string) => get<SeatStatus>(`/shows/${encodeURIComponent(id)}/seats`);
 export const getOrders = () => get<Bought[]>("/orders");

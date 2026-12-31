@@ -9,7 +9,7 @@ from pathlib import Path
 from threading import Lock, Thread
 from time import monotonic
 from typing import Annotated, Literal
-from urllib.parse import urlencode
+from urllib.parse import parse_qs, urlencode
 from uuid import UUID
 
 import psycopg
@@ -32,7 +32,7 @@ import pay
 DATABASE_URL = os.environ.get("DATABASE_URL", "postgresql://standpoint:standpoint@localhost:5433/standpoint")
 SECURE = os.environ.get("COOKIE_SECURE", "0") == "1"
 SITE_URL = os.environ.get("SITE_URL", "http://localhost:3000").rstrip("/")
-COOKIE, GOING = "standpoint_session", "standpoint_going"
+COOKIE, GOING, CITY = "standpoint_session", "standpoint_going", "standpoint_city"
 
 if SECURE and "TICKET_SECRET" not in os.environ:
     raise RuntimeError("Set TICKET_SECRET to a long random value, or anyone could print tickets")
@@ -104,6 +104,7 @@ async def connection():
 
 Db = Annotated[psycopg.Connection, Depends(connection, scope="function")]
 Token = Annotated[str | None, Cookie(alias=COOKIE)]
+Chosen = Annotated[str | None, Cookie(alias=CITY)]
 
 
 # ---- Accounts --------------------------------------------------------------
@@ -122,19 +123,21 @@ def where_to_sign_in():
     return {"url": auth.URL, "project": auth.PROJECT}
 
 
-def welcome(token: str, response: Response) -> dict:
+def welcome(token: str, response: Response, city: str | None) -> dict:
     """Swaps the auth service's word for our own cookie."""
     person = auth.who(token)
     with pool.connection() as db:
         user = auth.account(db, person)
         give_cookie(response, auth.open_session(db, user["id"]))
+        # A city picked before signing in becomes the account's, unless it already has one.
+        db.execute("UPDATE users SET city = (SELECT slug FROM cities WHERE slug = %s) WHERE id = %s AND city IS NULL", (city, user["id"]))
     return {"name": user["name"], "email": user["email"]}
 
 
 @app.post("/api/session", status_code=201)
-def sign_in(body: Pass, response: Response):
+def sign_in(body: Pass, response: Response, city: Chosen = None):
     try:
-        return welcome(body.access_token, response)
+        return welcome(body.access_token, response, city)
     except auth.Refused:
         raise HTTPException(401, "That sign-in didn't work. Try again.")
     except auth.Unreachable:
@@ -143,11 +146,11 @@ def sign_in(body: Pass, response: Response):
 
 def on_site(path: str) -> str:
     """Only paths on this site, so a crafted link can't send people elsewhere. The same rule as safePath in web/lib/when.ts."""
-    return path if re.fullmatch(r"/(?![/\\])[^\s\\]*", path) else "/cities"
+    return path if re.fullmatch(r"/(?![/\\])[^\s\\]*", path) else "/in"
 
 
 @app.get("/api/auth/callback")
-def came_back(code: str = "", error: str = "", going: Annotated[str | None, Cookie(alias=GOING)] = None):
+def came_back(code: str = "", error: str = "", going: Annotated[str | None, Cookie(alias=GOING)] = None, city: Chosen = None):
     """Where Google and GitHub sign-ins end up, by way of the auth service."""
     problem = "email" if error == "email_not_verified" else "cancelled" if error == "access_denied" else "failed"
     next = on_site(going or "")
@@ -155,7 +158,7 @@ def came_back(code: str = "", error: str = "", going: Annotated[str | None, Cook
     try:
         # Without our cookie, nobody here asked for this: it may be a link that signs you in as somebody else.
         if going and code:
-            welcome(auth.ask("token/exchange", body={"code": code, "project_id": auth.PROJECT})["access_token"], back)
+            welcome(auth.ask("token/exchange", body={"code": code, "project_id": auth.PROJECT})["access_token"], back, city)
             problem = ""
     except (auth.Refused, auth.Unreachable):
         pass
@@ -166,7 +169,7 @@ def came_back(code: str = "", error: str = "", going: Annotated[str | None, Cook
 
 
 @app.get("/api/auth/{provider}")
-def go_and_sign_in(provider: Literal["google", "github"], next: str = "/cities"):
+def go_and_sign_in(provider: Literal["google", "github"], next: str = "/in"):
     to = RedirectResponse(f"{auth.URL}/oauth/{provider}?{urlencode({'project_id': auth.PROJECT, 'redirect_uri': SITE_URL + '/api/auth/callback'})}", 303)
     to.set_cookie(GOING, on_site(next), max_age=600, httponly=True, samesite="lax", secure=SECURE, path="/api/auth")
     return to
@@ -210,6 +213,30 @@ def me(user: Visitor):
 @app.get("/api/cities")
 def cities(db: Db):
     return db.execute("SELECT slug, name, local_name, lang FROM cities ORDER BY position").fetchall()
+
+
+async def raw_body(request: Request) -> bytes:
+    return await request.body()
+
+
+@app.get("/api/city")
+def my_city(db: Db, user: Visitor, city: Chosen = None):
+    """The city this person picked: on their account, or else in this browser. Null until they have."""
+    return db.execute("SELECT slug, name, local_name, lang FROM cities WHERE slug = COALESCE((SELECT city FROM users WHERE id = %s), %s)", (user and user["id"], city)).fetchone()
+
+
+@app.post("/api/city")
+def choose_city(db: Db, user: Visitor, body: Annotated[bytes, Depends(raw_body)]):
+    """A plain form, so it works before the page's own code has loaded."""
+    form = parse_qs(body.decode(errors="replace"))
+    city, kind = form.get("city", [""])[0], form.get("kind", [""])[0]
+    if not db.execute("SELECT 1 FROM cities WHERE slug = %s", (city,)).fetchone():
+        raise HTTPException(404, "We don't cover that city yet.")
+    if user:
+        db.execute("UPDATE users SET city = %s WHERE id = %s", (city, user["id"]))
+    to = RedirectResponse(f"/in/{city}" + (f"?kind={kind}" if kind in ("cricket", "football") else ""), 303)
+    to.set_cookie(CITY, city, max_age=365 * 86400, httponly=True, samesite="lax", secure=SECURE, path="/")
+    return to
 
 
 @app.get("/api/cities/{city}")
@@ -436,10 +463,6 @@ def confirm_payment(order_id: UUID, receipt: Receipt, user: Member):
         raise HTTPException(502, "Razorpay isn't answering.")
     with pool.connection() as db:
         return {"state": own_order(db, user, order_id)["state"]}
-
-
-async def raw_body(request: Request) -> bytes:
-    return await request.body()
 
 
 @app.post("/api/razorpay/webhook")

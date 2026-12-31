@@ -30,7 +30,7 @@ export default async function InCity({ params, searchParams }: PageProps<"/in/[c
 
   return (
     <>
-      <TopBar user={user} city={city} here={kind === "movie" ? link(day, language) : `/in/${city.slug}?kind=${kind}`} />
+      <TopBar user={user} city={city} kind={kind} here={kind === "movie" ? link(day, language) : `/in/${city.slug}?kind=${kind}`} />
       <main className="mx-auto max-w-6xl px-4 pt-4 pb-20 md:px-8 md:pt-8">
         <h1 className="sr-only">{KINDS[kind]} in {city.name}</h1>
         <nav aria-label="What to watch" className="flex gap-4 md:gap-8">

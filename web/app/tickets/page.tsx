@@ -3,7 +3,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import TopBar from "@/components/top-bar";
-import { getOrders, getUser, type Bought } from "@/lib/api";
+import { getCity, getOrders, getUser, type Bought } from "@/lib/api";
 import { clock, longDay, rupees } from "@/lib/when";
 import { cinema, PAPER } from "@/venues/cinema";
 import { SEAT_PAPER, STADIUMS } from "@/venues/stadiums";
@@ -22,13 +22,13 @@ function describe(model: string | null, seat: string) {
 export default async function Tickets() {
   const user = await getUser();
   if (!user) redirect("/?next=/tickets");
-  const orders = await getOrders();
+  const [orders, city] = await Promise.all([getOrders(), getCity()]);
   return (
     <>
-      <TopBar user={user} here="/tickets" />
+      <TopBar user={user} city={city} here="/tickets" />
       <main className="mx-auto max-w-6xl px-4 pt-4 pb-20 md:px-8 md:pt-8">
         <h1 className="text-4xl font-bold [font-stretch:80%] md:text-6xl">Your tickets</h1>
-        {orders.length === 0 && <p className="mt-6 text-lg">Nothing here yet. <Link href="/cities" className="underline underline-offset-4">Find something to watch</Link>.</p>}
+        {orders.length === 0 && <p className="mt-6 text-lg">Nothing here yet. <Link href="/in" className="underline underline-offset-4">Find something to watch</Link>.</p>}
         {orders.map((o) => (
           <section key={o.id} aria-label={`${o.title}, ${longDay(o.starts_at)}`} className="border-b border-neutral-800 py-8 md:py-10">
             <h2 className="text-3xl leading-none font-bold [font-stretch:80%] md:text-5xl">{o.title}</h2>
