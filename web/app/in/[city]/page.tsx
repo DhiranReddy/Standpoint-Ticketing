@@ -59,6 +59,12 @@ export default async function InCity({ params, searchParams }: PageProps<"/in/[c
 
         {events.length === 0 && <p className="mt-10 text-lg">Nothing is listed here yet. Try another day or <Link className="underline underline-offset-4" href="/cities">another city</Link>.</p>}
         <ul>{events.map((e, i) => <li key={e.slug}>{e.kind === "movie" ? <Film film={e} first={i === 0} /> : <Match match={e} />}</li>)}</ul>
+        {events.some((e) => e.poster) && (
+          <p className="mt-10 max-w-prose text-sm text-neutral-300">
+            The films are really in theatres. The cinemas and showtimes are made up, and tickets here won&apos;t get you in anywhere.
+            Film details and pictures come from <a href="https://www.themoviedb.org" className="underline underline-offset-4">TMDB</a>. This product uses the TMDB API but is not endorsed or certified by TMDB.
+          </p>
+        )}
       </main>
     </>
   );
@@ -68,18 +74,18 @@ function Film({ film, first }: { film: Listed; first: boolean }) {
   return (
     <article className="grid grid-cols-[7rem_1fr] gap-x-4 gap-y-5 border-b border-neutral-800 py-8 md:grid-cols-[15rem_1fr] md:grid-rows-[auto_1fr] md:gap-x-10 md:gap-y-7 md:py-12">
       <div className="relative aspect-2/3 overflow-hidden md:row-span-2">
-        <Image src={`/films/${film.slug}-poster.webp`} alt={`Poster for ${film.title}`} fill priority={first} sizes="(min-width: 768px) 240px, 112px" className="object-cover" />
-        <p lang={film.language ? LANG[film.language] : undefined} aria-hidden className="absolute inset-x-0 top-0 bg-linear-to-b from-black/60 to-transparent px-2 pt-2 pb-6 text-center text-xl leading-tight font-bold md:px-4 md:pt-5 md:text-4xl">
+        <Image src={film.poster ?? `/films/${film.slug}-poster.webp`} alt={`Poster for ${film.title}`} fill priority={first} sizes="(min-width: 768px) 240px, 112px" className="object-cover" />
+        {/* Real posters already carry their title. */}
+        {!film.poster && <p lang={film.language ? LANG[film.language] : undefined} aria-hidden className="absolute inset-x-0 top-0 bg-linear-to-b from-black/60 to-transparent px-2 pt-2 pb-6 text-center text-xl leading-tight font-bold md:px-4 md:pt-5 md:text-4xl">
           {film.local_title}
-        </p>
+        </p>}
       </div>
       <div>
         <h2 className="text-3xl leading-none font-bold [font-stretch:80%] md:text-5xl">{film.title}</h2>
         <p className="mt-2 text-neutral-300">
-          {film.language}, {film.genre?.toLowerCase()}, {film.certificate}
-          {film.minutes ? `, ${length(film.minutes)}` : ""}
+          {[film.language, film.genre?.toLowerCase(), film.certificate, film.minutes && length(film.minutes)].filter(Boolean).join(", ")}
         </p>
-        <p className="mt-2 max-w-prose leading-snug">{film.about}</p>
+        <p className="mt-2 line-clamp-4 max-w-prose leading-snug">{film.about}</p>
       </div>
       <ul className="col-span-2 space-y-5 md:col-span-1">
         {film.venues.map((v) => (

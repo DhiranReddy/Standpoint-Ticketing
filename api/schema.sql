@@ -45,6 +45,8 @@ CREATE TABLE IF NOT EXISTS events (
   genre text,
   about text NOT NULL
 );
+-- Only real films have these. The made-up ones use the pictures in web/public/films.
+ALTER TABLE events ADD COLUMN IF NOT EXISTS poster text, ADD COLUMN IF NOT EXISTS stills text[], ADD COLUMN IF NOT EXISTS trailer text;
 CREATE TABLE IF NOT EXISTS shows (
   id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
   event text NOT NULL REFERENCES events,

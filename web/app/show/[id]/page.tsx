@@ -37,6 +37,9 @@ export default async function ShowPage({ params, searchParams }: PageProps<"/sho
         id: s.id,
         film: s.title,
         media: s.event,
+        // Through our own address, because the hall can't read colours from another site's pictures.
+        stills: s.stills?.map((u) => `/_next/image?url=${encodeURIComponent(u)}&w=1920&q=75`) ?? [`/films/${s.event}-still.webp`],
+        trailer: s.trailer,
         about: [s.language, s.format, s.certificate, s.minutes && length(s.minutes)].filter(Boolean).join(", "),
         when: `${longDay(s.starts_at)}, ${clock(s.starts_at)}`,
         venueLocal: s.venue_local,

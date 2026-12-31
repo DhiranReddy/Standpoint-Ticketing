@@ -19,7 +19,8 @@ services:
       additional_contexts: { venues: web/venues }
     environment:
       DATABASE_URL: postgresql://standpoint:standpoint@db:5432/standpoint
-      # Put these in a .env file beside this one. Without them everything works except paying.
+      TMDB_API_KEY: ${TMDB_API_KEY:-}
+      # Put these in a .env file beside this one. Without them you get made-up films and can't pay.
       RAZORPAY_KEY_ID: ${RAZORPAY_KEY_ID:-}
       RAZORPAY_KEY_SECRET: ${RAZORPAY_KEY_SECRET:-}
       RAZORPAY_WEBHOOK_SECRET: ${RAZORPAY_WEBHOOK_SECRET:-}

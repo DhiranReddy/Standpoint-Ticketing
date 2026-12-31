@@ -18,8 +18,12 @@ const Hall3D = dynamic(() => import("./hall-3d"), {
 export type Show = {
   id: number;
   film: string;
-  /** Names the picture on the screen: /films/<media>-still.webp, or a video. */
+  /** The film, for the ones that have footage of their own. */
   media: string;
+  /** Pictures for the screen. */
+  stills: string[];
+  /** A YouTube video. */
+  trailer: string | null;
   about: string;
   when: string;
   venueLocal: string | null;
@@ -91,16 +95,24 @@ export default function SeatPicker({ hall, show, status: opening, asked }: Props
   const [paid, setPaid] = useState(false);
   const showMap = wantMap || !can3D;
 
-  const back = () => (seated ? setSeated(null) : setNear(null));
+  const [playing, setPlaying] = useState(false);
+  // Only from a seat: it is what you'd see from there.
+  const trailer = seated && !showMap && playing ? show.trailer : null;
+  const back = () => {
+    setPlaying(false);
+    if (seated) setSeated(null);
+    else setNear(null);
+  };
   useEffect(() => {
     const leave = (e: globalThis.KeyboardEvent) => {
       if (e.key !== "Escape") return;
-      if (seated) setSeated(null);
+      if (playing) setPlaying(false);
+      else if (seated) setSeated(null);
       else setNear(null);
     };
     window.addEventListener("keydown", leave);
     return () => window.removeEventListener("keydown", leave);
-  }, [seated]);
+  }, [seated, playing]);
 
   const holding = useRef(opening.order?.id);
   const refresh = useCallback(async () => {
@@ -204,13 +216,16 @@ export default function SeatPicker({ hall, show, status: opening, asked }: Props
             aria-label="3D hall. Arrow keys look around, plus and minus zoom, Escape goes back. The seat map lists every seat."
             className="absolute inset-0 outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ivory"
           >
-            <Hall3D hall={hall} media={show.media} seats={seats} sold={sold} picked={picked} seated={seated} near={near} covered={covered} onSeat={setSeated} onNear={setNear} />
+            <Hall3D hall={hall} media={show.media} stills={show.stills} seats={seats} sold={sold} picked={picked} seated={seated} near={near} covered={covered} onSeat={setSeated} onNear={setNear} />
             {!seated && <div aria-hidden className="pointer-events-none absolute inset-x-0 bottom-0 h-28 bg-linear-to-t from-black to-transparent md:hidden" />}
             {seated || near ? (
               <button type="button" onClick={back} className="absolute bottom-3 left-3 min-h-11 bg-black/75 px-4 text-base text-white hover:bg-black md:bottom-6 md:left-6">
                 {seated && near ? "Back to the rows" : "Back to the hall"}
               </button>
             ) : null}
+            {seated && show.trailer && !playing && (
+              <button type="button" onClick={() => setPlaying(true)} style={{ marginRight: covered }} className="absolute right-3 bottom-3 min-h-11 bg-ivory px-4 text-base font-semibold text-ink hover:bg-white md:right-6 md:bottom-6">Play trailer</button>
+            )}
           </div>
         )}
 
@@ -227,6 +242,7 @@ export default function SeatPicker({ hall, show, status: opening, asked }: Props
             </div>
           )}
         </header>
+        {trailer && view && <Trailer video={trailer} film={show.film} covered={covered} angle={view.screenAngle} onClose={() => setPlaying(false)} />}
       </main>
 
       <aside
@@ -331,6 +347,26 @@ export default function SeatPicker({ hall, show, status: opening, asked }: Props
           </section>
         )}
       </aside>
+    </div>
+  );
+}
+
+/** YouTube's own player, as wide as the screen looks from this seat. Its rules: nothing in front of it, and at least 200 pixels tall. */
+function Trailer({ video, film, covered, angle, onClose }: { video: string; film: string; covered: number; angle: number; onClose: () => void }) {
+  // The hall shows 74° across from a seat; see Rig in hall-3d.tsx.
+  const share = Math.min(1, Math.tan((angle * Math.PI) / 360) / Math.tan((74 * Math.PI) / 360));
+  return (
+    <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 bg-black/90" style={{ right: covered }}>
+      <iframe
+        src={`https://www.youtube-nocookie.com/embed/${encodeURIComponent(video)}?autoplay=1&mute=1&playsinline=1&rel=0`}
+        title={`Trailer for ${film}`}
+        allow="autoplay; encrypted-media; fullscreen; picture-in-picture"
+        allowFullScreen
+        referrerPolicy="strict-origin-when-cross-origin"
+        className="aspect-video min-w-[356px]"
+        style={{ width: `min(${Math.round(share * 100)}%, calc((100dvh - 9rem) * 16 / 9))` }}
+      />
+      <button type="button" autoFocus onClick={onClose} className="min-h-11 bg-ivory px-4 font-semibold text-ink hover:bg-white">Close trailer</button>
     </div>
   );
 }

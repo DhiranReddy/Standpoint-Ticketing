@@ -28,8 +28,9 @@ Standpoint is a seat-booking platform for Indian venues: cinemas first, then cri
 - Hold up to ten seats for five minutes, all or none, with a clock that shows what's left
 - Pay through Razorpay's test mode, then get a signed QR ticket for each seat that works once at the door
 - Seats other people take fold up while you watch
+- With a free TMDB key: the films in Indian theatres now, their pictures on the hall's screen, and their trailers from your seat
 
-Payments are test payments, so no real money moves. Every venue, team and film is fictional. Matches are listed but can't be opened until their stadiums are built.
+Payments are test payments, so no real money moves. Every venue and team is fictional, and so is every showtime. The films are real if you add a TMDB key, and made up if you don't. Matches are listed but can't be opened until their stadiums are built.
 
 ## Run it
 
@@ -72,6 +73,22 @@ npm run dev
 ```
 
 If your Postgres needs a name and password, put them in the address: `postgresql://name:password@localhost:5432/standpoint`.
+
+### Real films
+
+Without a key you get five made-up films. For the real ones, [make a TMDB account](https://www.themoviedb.org/signup), ask for an API key in its settings, and put it in a file called `.env` beside `compose.yaml`:
+
+```
+TMDB_API_KEY=your_key
+```
+
+Docker reads that file by itself. Without Docker, add `--env-file ../.env` to the `uvicorn` command. The list refreshes once a day, and a show somebody has booked never changes film.
+
+Some Indian networks block themoviedb.org. The API uses TMDB's other address, `api.tmdb.org`, which has worked where the main one is blocked. You still need to open the main site once to get the key.
+
+Trailers play in YouTube's own player, laid over the screen, because YouTube's rules don't allow downloading its videos or covering the player.
+
+This product uses the TMDB API but is not endorsed or certified by TMDB.
 
 ### Paying
 

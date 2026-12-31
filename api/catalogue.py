@@ -93,8 +93,12 @@ def seed(db):
     cur.executemany("INSERT INTO seats VALUES (%s, %s, %s, %s) ON CONFLICT (model, seat) DO UPDATE SET section = excluded.section, price = excluded.price", list(hall_seats("cinema")))
 
 
-def add_shows(db, today: date):
-    """Fills in the coming week. Each day is the same however often this runs."""
+def add_shows(db, today: date, real: list[str] = ()):
+    """Fills in the coming week, with the real films if there are any.
+
+    Shows already listed stay as they are, except that a real film replaces a made-up one nobody has booked.
+    """
+    films = real or [f[0] for f in FILMS]
     cinemas = [v[0] for v in VENUES if v[5] == "cinema"]
     rows = []
     for d in range(DAYS):
@@ -104,11 +108,14 @@ def add_shows(db, today: date):
                 for i, slot in enumerate(SLOTS):
                     if (i + screen + v) % 4 == 3:
                         continue
-                    film = FILMS[(i * 2 + screen * 2 + v + day.toordinal()) % len(FILMS)][0]
+                    film = films[(i * 2 + screen * 2 + v + day.toordinal()) % len(films)]
                     at = datetime.combine(day, slot, IST) + timedelta(minutes=screen * 25)
                     rows.append((film, venue, at, "2D", 180))
     cur = db.cursor()
-    cur.executemany("INSERT INTO shows (event, venue, starts_at, format, price_from) VALUES (%s, %s, %s, %s, %s) ON CONFLICT DO NOTHING", rows)
+    cur.executemany("""INSERT INTO shows (event, venue, starts_at, format, price_from) VALUES (%s, %s, %s, %s, %s)
+        ON CONFLICT (venue, starts_at, format) DO UPDATE SET event = excluded.event
+        WHERE excluded.event LIKE 'tmdb-%%' AND shows.event NOT LIKE 'tmdb-%%' AND shows.starts_at > now()
+          AND NOT EXISTS (SELECT 1 FROM orders WHERE show_id = shows.id)""", rows)
     # A fixture is listed once, and again only after it has been played.
     for slug, _, _, _, venue, ahead, at, price in MATCHES:
         cur.execute(

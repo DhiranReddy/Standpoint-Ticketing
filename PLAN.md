@@ -35,12 +35,20 @@ Details: [docs/plan-week-1-cinema.md](docs/plan-week-1-cinema.md)
 - [x] Picking a time opens the hall for that show, with its film on the screen
 - [x] FastAPI and Postgres behind it, with tests
 
+## Real films (done)
+
+- [x] Films in Indian theatres now, from TMDB, with the made-up ones when there's no key or no answer
+- [x] Their pictures on the hall's screen, lighting the room
+- [x] "Play trailer" from a seat, in YouTube's own player
+
 ## Still to improve
 
 - [ ] Matches can't be opened until their stadiums are built (weeks 3 and 5), so they show an on-sale date
 - [ ] Every cinema uses the same hall model
 - [ ] Forgotten passwords: needs an email service, so it waits for launch
 
+- [ ] Try the films with a real TMDB key; so far only stand-in answers have been used
+- [ ] Add the TMDB logo to the credit under the listings, as their terms ask, before launch
 - [ ] Try a payment with real Razorpay test keys; so far only tools/fake_razorpay.py has been used
 - [ ] Measure the frame rate on a real mid-range Android phone
 - [ ] Count the people in front of you in the view score

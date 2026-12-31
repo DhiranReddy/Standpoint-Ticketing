@@ -9,13 +9,13 @@ export type Kind = "movie" | "cricket" | "football";
 export type Showing = { id: number; starts_at: string; format: string; price_from: number; on_sale_at: string | null };
 export type Listed = {
   slug: string; kind: Kind; title: string; local_title: string | null; language: string | null; certificate: string | null;
-  minutes: number | null; genre: string | null; about: string; venues: { name: string; area: string; shows: Showing[] }[];
+  minutes: number | null; genre: string | null; about: string; poster: string | null; venues: { name: string; area: string; shows: Showing[] }[];
 };
 export type Listings = { city: City; kinds: Kind[]; days: string[]; day: string | null; events: Listed[] };
 export type Show = {
   id: number; starts_at: string; format: string; on_sale_at: string | null; started: boolean; venue: string; venue_local: string | null; area: string;
   model: string | null; city: string; city_name: string; lang: string; event: string; kind: Kind; title: string;
-  language: string | null; certificate: string | null; minutes: number | null;
+  language: string | null; certificate: string | null; minutes: number | null; stills: string[] | null; trailer: string | null;
 };
 export type Order = { id: string; seats: string[]; amount: number; state: "held" | "expired" | "released" | "paid" | "refund_due" | "refunded"; expires_in: number };
 export type SeatStatus = { taken: string[]; order: Order | null };

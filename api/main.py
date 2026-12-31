@@ -4,6 +4,7 @@ import re
 from contextlib import asynccontextmanager
 from datetime import date, datetime, timedelta
 from pathlib import Path
+from threading import Lock
 from typing import Annotated, Literal
 from uuid import UUID
 
@@ -17,6 +18,7 @@ from pydantic import BaseModel, Field, field_validator
 import auth
 import booking
 import catalogue
+import films
 import pay
 
 DATABASE_URL = os.environ.get("DATABASE_URL", "postgresql://standpoint:standpoint@localhost:5433/standpoint")
@@ -30,6 +32,7 @@ if SECURE and "TICKET_SECRET" not in os.environ:
 
 pool = ConnectionPool(DATABASE_URL, open=False, min_size=1, max_size=10, kwargs={"row_factory": dict_row})
 filled: date | None = None
+filling = Lock()
 
 
 def today() -> date:
@@ -39,9 +42,13 @@ def today() -> date:
 def fill_week(db):
     """Adds the newest day's shows the first time anyone asks on a new date."""
     global filled
-    if filled != today():
-        catalogue.add_shows(db, today())
-        filled = today()
+    if filled == today():
+        return
+    # ponytail: the day's first visitor waits a few seconds for TMDB; move this to a timer if that ever matters.
+    with filling:
+        if filled != today():
+            catalogue.add_shows(db, today(), films.save(db, films.in_theatres()))
+            filled = today()
 
 
 @asynccontextmanager
@@ -193,7 +200,7 @@ def listings(city: str, db: Db, kind: Literal["movie", "cricket", "football"] = 
         day = day if day in days else (days[0] if days else None)
     rows = db.execute(
         """SELECT s.id, s.starts_at, s.format, s.price_from, s.on_sale_at, v.slug AS venue_slug, v.name AS venue, v.area,
-                  e.slug, e.kind, e.title, e.local_title, e.language, e.certificate, e.minutes, e.genre, e.about
+                  e.slug, e.kind, e.title, e.local_title, e.language, e.certificate, e.minutes, e.genre, e.about, e.poster
            FROM shows s JOIN venues v ON v.slug = s.venue JOIN events e ON e.slug = s.event
            WHERE v.city = %(city)s AND e.kind = %(kind)s AND s.starts_at > now()
              AND (%(day)s::date IS NULL OR (s.starts_at AT TIME ZONE 'Asia/Kolkata')::date = %(day)s)
@@ -201,7 +208,7 @@ def listings(city: str, db: Db, kind: Literal["movie", "cricket", "football"] = 
         {"city": city, "kind": kind, "day": day if kind == "movie" else None}).fetchall()
     events: dict[str, dict] = {}
     for r in rows:
-        e = events.setdefault(r["slug"], {k: r[k] for k in ("slug", "kind", "title", "local_title", "language", "certificate", "minutes", "genre", "about")} | {"venues": {}})
+        e = events.setdefault(r["slug"], {k: r[k] for k in ("slug", "kind", "title", "local_title", "language", "certificate", "minutes", "genre", "about", "poster")} | {"venues": {}})
         v = e["venues"].setdefault(r["venue_slug"], {"name": r["venue"], "area": r["area"], "shows": []})
         v["shows"].append({k: r[k] for k in ("id", "starts_at", "format", "price_from", "on_sale_at")})
     out = [e | {"venues": list(e["venues"].values())} for e in events.values()]
@@ -214,7 +221,7 @@ def listings(city: str, db: Db, kind: Literal["movie", "cricket", "football"] = 
 def show(show_id: int, db: Db):
     row = db.execute(
         """SELECT s.id, s.starts_at, s.format, s.on_sale_at, s.starts_at < now() AS started, v.name AS venue, v.local_name AS venue_local, v.area, v.model,
-                  c.slug AS city, c.name AS city_name, c.lang, e.slug AS event, e.kind, e.title, e.language, e.certificate, e.minutes
+                  c.slug AS city, c.name AS city_name, c.lang, e.slug AS event, e.kind, e.title, e.language, e.certificate, e.minutes, e.stills, e.trailer
            FROM shows s JOIN venues v ON v.slug = s.venue JOIN cities c ON c.slug = v.city JOIN events e ON e.slug = s.event WHERE s.id = %s""",
         (show_id,)).fetchone()
     if not row:

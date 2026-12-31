@@ -1,6 +1,6 @@
 # Standpoint design
 
-Standpoint is a seat-booking platform for Indian venues. You see the view from any seat in 3D, then buy it in a sale that never sells one seat twice. It is a portfolio project with fictional venues and test payments.
+Standpoint is a seat-booking platform for Indian venues. You see the view from any seat in 3D, then buy it in a sale that never sells one seat twice. It is a portfolio project with fictional venues and showtimes, and test payments. Films can be real, from TMDB.
 
 ## Done means
 
