@@ -47,7 +47,6 @@ Details: [docs/plan-week-1-cinema.md](docs/plan-week-1-cinema.md)
 - [ ] Every cinema uses the same hall model
 - [ ] Forgotten passwords: needs an email service, so it waits for launch
 
-- [ ] Try the films with a real TMDB key; so far only stand-in answers have been used
 - [ ] Add the TMDB logo to the credit under the listings, as their terms ask, before launch
 - [ ] Try a payment with real Razorpay test keys; so far only tools/fake_razorpay.py has been used
 - [ ] Measure the frame rate on a real mid-range Android phone

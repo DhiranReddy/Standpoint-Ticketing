@@ -8,12 +8,15 @@ import os
 import urllib.parse
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
+from datetime import date, timedelta
 
 KEY = os.environ.get("TMDB_API_KEY", "")
 # TMDB's second address. Some Indian networks block api.themoviedb.org.
 API = os.environ.get("TMDB_API", "https://api.tmdb.org/3")
 IMAGES = "https://image.tmdb.org/t/p"
-MOST = 10
+# Mostly Indian films, because TMDB ranks by what the whole world looks up.
+INDIAN, MOST = 7, 10
+DIGITAL = 4
 LANGUAGES = {"hi": "Hindi", "kn": "Kannada", "ta": "Tamil", "te": "Telugu", "ml": "Malayalam", "bn": "Bengali", "mr": "Marathi", "pa": "Punjabi",
              "gu": "Gujarati", "en": "English", "ja": "Japanese", "ko": "Korean"}
 
@@ -26,12 +29,16 @@ def call(path: str, **params: str) -> dict:
     # TMDB hands out a short key and a long token; either works here.
     token = KEY.startswith("eyJ")
     query = urllib.parse.urlencode(params if token else params | {"api_key": KEY})
-    try:
-        with urllib.request.urlopen(urllib.request.Request(f"{API}/{path}?{query}", headers={"Authorization": f"Bearer {KEY}"} if token else {}), timeout=6) as r:
-            return json.load(r)
-    except (OSError, ValueError) as e:
-        # The address holds the key, so only the reason is kept.
-        raise Unreachable(str(e)) from None
+    request = urllib.request.Request(f"{API}/{path}?{query}", headers={"Authorization": f"Bearer {KEY}"} if token else {})
+    # Now and then an answer stalls, and asking again gets it.
+    for last in (False, True):
+        try:
+            with urllib.request.urlopen(request, timeout=5) as r:
+                return json.load(r)
+        except (OSError, ValueError) as e:
+            if last:
+                # The address holds the key, so only the reason is kept.
+                raise Unreachable(str(e)) from None
 
 
 def trailer(videos: list[dict]) -> str | None:
@@ -44,7 +51,10 @@ def as_event(m: dict) -> dict | None:
     """One film in our own words, or None if there isn't enough to list and project it."""
     if m.get("adult") or not (m.get("runtime") and m.get("poster_path") and m.get("backdrop_path")):
         return None
-    ratings = [d["certification"] for c in m["release_dates"]["results"] if c["iso_3166_1"] == "IN" for d in c["release_dates"] if d["certification"]]
+    here = [d for c in m["release_dates"]["results"] if c["iso_3166_1"] == "IN" for d in c["release_dates"]]
+    if any(d.get("type") == DIGITAL and d["release_date"][:10] <= str(date.today()) for d in here):
+        return None  # Already streaming, so it has left the theatres.
+    ratings = [d["certification"] for d in here if d["certification"]]
     stills = dict.fromkeys([m["backdrop_path"], *(b["file_path"] for b in m["images"]["backdrops"])])
     return {
         "slug": f"tmdb-{m['id']}", "title": m["title"], "local_title": m["original_title"] if m["original_title"] != m["title"] else None,
@@ -54,9 +64,11 @@ def as_event(m: dict) -> dict | None:
     }
 
 
-def details(film_id: int) -> dict | None:
+def details(m: dict) -> dict | None:
     try:
-        return as_event(call(f"movie/{film_id}", append_to_response="videos,release_dates,images", include_image_language="null", include_video_language=",".join(LANGUAGES)))
+        # Asked for many languages at once, TMDB quietly answers for only the first.
+        return as_event(call(f"movie/{m['id']}", append_to_response="videos,release_dates,images", include_image_language="null",
+                             include_video_language=f"{m['original_language']},en,null"))
     except Unreachable:
         return None
 
@@ -64,13 +76,18 @@ def details(film_id: int) -> dict | None:
 def in_theatres() -> list[dict]:
     if not KEY:
         return []
+    today = date.today()
     try:
-        ids = [m["id"] for m in call("movie/now_playing", region="IN")["results"]]
-        with ThreadPoolExecutor(8) as pool:
-            return [f for f in pool.map(details, ids) if f][:MOST]
+        indian = call("discover/movie", region="IN", with_release_type="2|3", sort_by="popularity.desc", with_original_language="hi|kn|ta|te|ml|bn|mr|pa|gu",
+                      **{"release_date.gte": str(today - timedelta(days=42)), "release_date.lte": str(today)})["results"]
+        others = [m for m in call("movie/now_playing", region="IN")["results"] if m["id"] not in {i["id"] for i in indian}]
     except Unreachable as e:
         logging.getLogger("uvicorn.error").warning("No films from TMDB: %s", e)
         return []
+    with ThreadPoolExecutor(8) as pool:
+        first, rest = ([f for f in pool.map(details, films) if f] for films in (indian, others))
+    first = first[:INDIAN]
+    return first + rest[:MOST - len(first)]
 
 
 def save(db, found: list[dict]) -> list[str]:

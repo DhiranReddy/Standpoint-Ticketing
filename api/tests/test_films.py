@@ -5,7 +5,18 @@ import films
 import main
 from test_booking import buyer, hold
 
-LIST = {"results": [{"id": i} for i in (11, 12, 13)]}
+LIST = {"results": [{"id": i, "original_language": "hi"} for i in (11, 12, 13)]}
+
+
+def answers(found):
+    """TMDB's two lists, then one film at a time."""
+    def call(path, **_):
+        if path == "discover/movie":
+            return LIST
+        if path == "movie/now_playing":
+            return {"results": []}
+        return found(int(path.split("/")[1]))
+    return call
 
 
 def film(i, **changes):
@@ -34,7 +45,7 @@ def week(api, monkeypatch):
         db.execute("DELETE FROM events WHERE slug LIKE 'tmdb-%'")
     fill()
     monkeypatch.setattr(films, "KEY", "k")
-    monkeypatch.setattr(films, "call", lambda path, **_: LIST if path == "movie/now_playing" else film(int(path.split("/")[1])))
+    monkeypatch.setattr(films, "call", answers(film))
     yield fill
     main.filled = None
     with main.pool.connection() as db:
@@ -69,18 +80,18 @@ def test_a_booked_show_never_changes_film(api, week):
 
 def test_films_that_cannot_be_shown_are_left_out(api, week, monkeypatch):
     odd = {11: film(11, runtime=0), 12: film(12, poster_path=None), 13: film(13, videos={"results": []})}
-    monkeypatch.setattr(films, "call", lambda path, **_: LIST if path == "movie/now_playing" else odd[int(path.split("/")[1])])
+    monkeypatch.setattr(films, "call", answers(odd.get))
     week()
     assert showing(api) == {"tmdb-13"}
 
 
 def test_one_film_failing_does_not_lose_the_rest(api, week, monkeypatch):
-    def call(path, **_):
-        if path == "movie/12":
+    def some(i):
+        if i == 12:
             raise films.Unreachable("timed out")
-        return LIST if path == "movie/now_playing" else film(int(path.split("/")[1]))
+        return film(i)
 
-    monkeypatch.setattr(films, "call", call)
+    monkeypatch.setattr(films, "call", answers(some))
     week()
     assert showing(api) == {"tmdb-11", "tmdb-13"}
 
@@ -102,3 +113,31 @@ def test_the_site_still_works_when_tmdb_does_not_answer(api, week, monkeypatch):
     with main.pool.connection() as db:
         last = db.execute("SELECT event FROM shows s JOIN events e ON e.slug = s.event WHERE e.kind = 'movie' AND starts_at > now() + interval '5 days'").fetchall()
     assert last and all(r["event"].startswith("tmdb-") for r in last), "yesterday's real films carry on"
+
+
+def test_indian_films_come_first_and_the_rest_fill_up(monkeypatch):
+    asked = {}
+
+    def call(path, **params):
+        if path == "discover/movie":
+            return {"results": [{"id": i, "original_language": "ta"} for i in range(1, 21)]}
+        if path == "movie/now_playing":
+            return {"results": [{"id": 1, "original_language": "ta"}, *({"id": i, "original_language": "en"} for i in range(50, 60))]}
+        asked[path] = params["include_video_language"]
+        return film(int(path.split("/")[1]))
+
+    monkeypatch.setattr(films, "KEY", "k")
+    monkeypatch.setattr(films, "call", call)
+    got = [f["slug"] for f in films.in_theatres()]
+    assert got == [f"tmdb-{i}" for i in (*range(1, 8), 50, 51, 52)]
+    # Asked for a dozen languages, TMDB quietly answers for only the first.
+    assert asked["movie/1"] == "ta,en,null"
+
+
+def test_a_film_already_streaming_has_left_the_theatres():
+    def released(on):
+        return film(1, release_dates={"results": [{"iso_3166_1": "IN", "release_dates": [
+            {"certification": "UA", "type": 3, "release_date": "2020-01-01T00:00:00.000Z"}, {"certification": "", "type": 4, "release_date": on}]}]})
+
+    assert films.as_event(released("2020-02-01T00:00:00.000Z")) is None
+    assert films.as_event(released("2999-02-01T00:00:00.000Z"))
