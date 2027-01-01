@@ -186,14 +186,15 @@ With Docker's database instead, make it with `docker compose exec db createdb -U
 
 ## Put it online
 
-[render.yaml](render.yaml) describes the site, the API and the database for [Render](https://render.com), all on free plans.
+[render.yaml](render.yaml) describes the site and the API for [Render](https://render.com). The database is on [Neon](https://neon.com). All of it runs on free plans.
 
-1. Fork this repository, then in Render choose New, then Blueprint, and pick your fork.
-2. Render asks for four keys. All are optional: `TMDB_API_KEY` for real films, and the three `RAZORPAY_` ones for test payments. Without them the films are made up and nobody can pay.
-3. Register your site's address with the auth service, as in [Signing in](#signing-in). Without that nobody can sign in.
-4. For payments, you can add a webhook in Razorpay's test mode to `https://<your site>/api/razorpay/webhook`, as in [Paying](#paying).
+1. Make a Neon project in Singapore, next to the site, and copy its connection string with connection pooling off: the API keeps its own pool.
+2. Fork this repository, then in Render choose New, then Blueprint, and pick your fork.
+3. Render asks for `DATABASE_URL`, which is that connection string, and four keys. The keys are optional: `TMDB_API_KEY` for real films, and the three `RAZORPAY_` ones for test payments. Without them the films are made up and nobody can pay.
+4. Register your site's address with the auth service, as in [Signing in](#signing-in). Without that nobody can sign in.
+5. For payments, you can add a webhook in Razorpay's test mode to `https://<your site>/api/razorpay/webhook`, as in [Paying](#paying).
 
-Free plans have limits: the site and the API each sleep after 15 quiet minutes and take about a minute to wake, and [the free database expires after 30 days](https://render.com/docs/free).
+Free plans have limits: the site and the API each sleep after 15 quiet minutes and take about a minute to wake. Neon's sleeps too, and wakes by itself.
 
 ## How a seat is never sold twice
 
