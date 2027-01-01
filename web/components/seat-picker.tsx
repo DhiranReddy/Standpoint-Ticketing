@@ -4,7 +4,7 @@ import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { buildStadium, shadeFor, viewOf, type Stadium, type StadiumSeat } from "@/lib/stadium";
+import { buildStadium, shadeFor, viewOf, type Stadium, type StadiumSeat, type StadiumView } from "@/lib/stadium";
 import { buildSeats, viewFrom, type Hall, type Seat, type View } from "@/lib/venue";
 import type { SeatStatus } from "@/lib/api";
 import { openCheckout, type Receipt } from "@/lib/checkout";
@@ -53,6 +53,12 @@ let webgl: boolean | undefined;
 const hasWebGL = () => (webgl ??= !!document.createElement("canvas").getContext("webgl2"));
 const never = () => () => {};
 
+function inTheWay(v: StadiumView, s: Stadium) {
+  const rail = v.rail && `the front railing across ${s.circuit ? "the track" : s.sport === "football" ? "part of the pitch" : v.rail === "pitch" ? "the pitch" : "the near outfield"}`;
+  const all = [v.column && "a column partly in the way", rail].filter(Boolean);
+  return all.length ? `, with ${all.join(" and ")}` : "";
+}
+
 function verdict(v: View): string {
   if (v.lookUp > 32) return "Very close. You'll be looking up for the whole film.";
   if (v.offCentre > 22) return "Off to one side, so the picture will look slanted.";
@@ -93,11 +99,11 @@ function useHouse(house: House) {
         const v = viewOf(s as StadiumSeat, stadium);
         if (stadium.circuit) {
           const much = v.track > 900 ? "A long stretch of the track in front of you" : v.track > 600 ? "A good stretch of the track in front of you" : "The cars go by quickly here";
-          return `${much}${v.column ? ", with a column partly in the way" : ""}. ${shadeFor(s as StadiumSeat, stadium, start)}`;
+          return `${much}${inTheWay(v, stadium)}. ${shadeFor(s as StadiumSeat, stadium, start)}`;
         }
         const [end, across, between] = stadium.sport === "football" ? ["Behind the goal", "Near the halfway line", "Towards a corner flag"] : ["Behind the bowler's arm", "Square of the wicket", "At an angle to the pitch"];
         const side = v.side < 25 ? end : v.side > 65 ? across : between;
-        return `${side}${v.column ? ", with a column partly in the way" : ""}. ${shadeFor(s as StadiumSeat, stadium, start)}`;
+        return `${side}${inTheWay(v, stadium)}. ${shadeFor(s as StadiumSeat, stadium, start)}`;
       },
       more: (s: Seat) => {
         const v = viewOf(s as StadiumSeat, stadium);

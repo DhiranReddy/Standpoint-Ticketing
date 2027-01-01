@@ -49,7 +49,7 @@ export type Stadium = {
 };
 
 /** x is east, z is south, y is up, and the middle of the field is at zero. */
-export type StadiumSeat = Seat & { stand: string; block: number; /** The way out from the field, square to the row. */ bearing: number; colour: Colour };
+export type StadiumSeat = Seat & { stand: string; block: number; /** The way out from the field, square to the row. */ bearing: number; colour: Colour; /** In a tier with a railing: how far behind its front row you are, and how much higher. */ tier?: { back: number; up: number } };
 
 export const RAD = Math.PI / 180;
 const letters = (i: number) => (i < 26 ? "" : "A") + String.fromCharCode(65 + (i % 26));
@@ -57,6 +57,10 @@ const letters = (i: number) => (i < 26 ? "" : "A") + String.fromCharCode(65 + (i
 type Shape = Pick<Stadium, "stretch" | "circuit"> & { field?: { radius: number } };
 
 const FRONT = 100;
+/** Tiers off the ground have a railing in front of the first row: how far in front, and the height of each bar above the floor. */
+export const RAIL = { out: 0.55, bars: [[0.6, 0.625], [1, 1.04]] };
+export const railed = (stand: Stand) => stand.banks[0].y > 3;
+
 /** A stand's front corner, the way along it, and the way out behind it. */
 function run(c: Circuit, bearing: number) {
   const it = c.runs.find((q) => within(bearing, q.from - 0.5, q.to + 0.5)) ?? c.runs[0];
@@ -245,6 +249,7 @@ export function buildStadium(s: Stadium): StadiumSeat[] {
               out.push({
                 id: `${stand.code}-${b + 1}-${name}${n + 1}`, row: name, number: n + 1, section: stand.name, price: stand.price, width: s.seatWidth,
                 ...place(s, at, r), y: bank.y + i * bank.rise, stand: stand.code, block: b + 1, bearing: outward(s, at), colour,
+                ...(railed(stand) && { tier: { back: r - stand.banks[0].r, up: bank.y + i * bank.rise - stand.banks[0].y } }),
               });
             }
           }
@@ -463,7 +468,7 @@ export function shadeFor(seat: StadiumSeat, s: Stadium, start: Date): string {
   return best[0] === 0 ? `In the sun until ${until}.` : `In the sun from ${clock.format(at(best[0]))} to ${until}.`;
 }
 
-export type StadiumView = { score: number; distance: number; /** Metres above the field. */ height: number; /** 0 is behind the bowler, 90 is square. */ side: number; column: boolean; /** At a race track: metres of it you can see well. */ track: number };
+export type StadiumView = { score: number; distance: number; /** Metres above the field. */ height: number; /** 0 is behind the bowler, 90 is square. */ side: number; column: boolean; /** What the railing in front of the tier crosses, and how much of the field it hides, from 0 to 1. */ rail: "pitch" | "field" | null; hidden: number; /** At a race track: metres of it you can see well. */ track: number };
 
 /** Our own rule of thumb: near, high enough to see gaps in the field, and behind the bowler's arm is best. */
 export function viewOf(seat: StadiumSeat, s: Stadium): StadiumView {
@@ -482,14 +487,32 @@ export function viewOf(seat: StadiumSeat, s: Stadium): StadiumView {
     const line = height * (1 - along / distance);
     return across < 0.3 + 10 * (along / distance) * Math.sin(side * RAD) && line < c.to;
   });
+  const { rail, hidden, cost } = behindRail(seat, s, px, pz, distance, height);
   if (s.circuit) {
     const track = inSight(s.circuit, seat);
-    const score = 25 + 45 * Math.min(1, track / 1000) + 15 * Math.min(1, height / 12) + 15 * Math.max(0, 1 - Math.max(0, distance - 25) / 70) - (column ? 10 : 0);
-    return { score: Math.round(score), distance, height, side, column, track };
+    const score = 25 + 45 * Math.min(1, track / 1000) + 15 * Math.min(1, height / 12) + 15 * Math.max(0, 1 - Math.max(0, distance - 25) / 70) - (column ? 10 : 0) - cost;
+    return { score: Math.round(score), distance, height, side, column, rail, hidden, track };
   }
   const angle = s.sport === "cricket" ? side : 90 - side;
-  const score = 100 - (distance - s.field.radius) * 0.35 - angle * 0.14 - Math.max(0, 6 - height) * 2.2 - (column ? 15 : 0);
-  return { score: Math.round(Math.min(100, Math.max(0, score))), distance, height, side, column, track: 0 };
+  const score = 100 - (distance - s.field.radius) * 0.35 - angle * 0.14 - Math.max(0, 6 - height) * 2.2 - (column ? 15 : 0) - cost;
+  return { score: Math.round(Math.min(100, Math.max(0, score))), distance, height, side, column, rail, hidden, track: 0 };
+}
+
+/** How much of the field, and of the part that matters most, is behind the bars of the railing when you look straight at it. */
+function behindRail(seat: StadiumSeat, s: Stadium, px: number, pz: number, distance: number, height: number): { rail: StadiumView["rail"]; hidden: number; cost: number } {
+  const facing = (px * Math.sin(seat.bearing * RAD) - pz * Math.cos(seat.bearing * RAD)) / distance;
+  if (!seat.tier || facing < 0.2) return { rail: null, hidden: 0, cost: 0 };
+  const away = (seat.tier.back + RAIL.out) / facing;
+  const eye = seat.tier.up + EYE_HEIGHT;
+  // Everything as degrees below level: the bars, then the ground from `near` to `far` metres away.
+  const bars = RAIL.bars.map(([low, high]) => [Math.atan((eye - high) / away), Math.atan((eye - low) / away)]);
+  const share = (half: number) => {
+    const [top, bottom] = [Math.atan(height / (distance + half)), Math.atan(height / Math.max(1, distance - half))];
+    return bars.reduce((sum, [a, b]) => sum + Math.max(0, Math.min(b, bottom) - Math.max(a, top)), 0) / (bottom - top);
+  };
+  const middle = share(s.circuit ? s.circuit.width / 2 : s.field.pitch ? s.field.pitch[1] / 2 : 10);
+  const hidden = s.sport === "cricket" ? share(s.field.radius) : middle;
+  return { rail: middle > 0.15 ? "pitch" : hidden > 0.05 ? "field" : null, hidden, cost: 15 * middle + 40 * (s.sport === "cricket" ? hidden : 0) };
 }
 
 /** The middle of every 20 metres or so of track, and how long that piece is. */

@@ -287,3 +287,21 @@ test("the whole of each trackside stand fits in the picture", () => {
     expect(eye.y).toBeGreaterThan(2);
   }
 });
+
+test("a front railing across the view costs a seat points, and the row behind it less", () => {
+  const at = (id: string) => viewOf(seats.find((s) => s.id === id)!, blr);
+  const [first, second, last] = [at("P2-1-A5"), at("P2-1-B5"), at("P2-1-H5")];
+  expect(first.rail).toBe("field");
+  expect(first.hidden).toBeGreaterThan(second.hidden);
+  expect(second.hidden).toBeGreaterThan(last.hidden);
+  expect(second.score).toBeGreaterThan(first.score);
+  // The lowest tiers stand on the ground and have no railing.
+  for (const s of from("P1")) expect(viewOf(s, blr).hidden).toBe(0);
+});
+
+test("high up, the railing of the front row can cover the pitch itself", () => {
+  const all = Object.values(STADIUMS).filter((s) => s.sport === "cricket").flatMap((s) => buildStadium(s).filter((x) => x.row === "A" && x.number === 1).map((x) => viewOf(x, s)));
+  expect(all.some((v) => v.rail === "pitch")).toBe(true);
+  // Only where the line to the pitch really passes the bar, a metre up and half a metre in front.
+  for (const v of all) if (v.rail === "pitch") expect(v.height / v.distance).toBeGreaterThan(0.11);
+});

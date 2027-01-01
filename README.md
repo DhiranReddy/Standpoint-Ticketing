@@ -241,6 +241,8 @@ The goals and booking rules are in [docs/design.md](docs/design.md).
 
 It starts at 100. Points come off when the screen fills less than 36° or more than 55° of your view, when you sit off centre, and when the top of the screen is more than 20° above eye level. It is a rule of thumb, not a standard, and it doesn't account for a tall person in front of you. The code is in [web/lib/venue.ts](web/lib/venue.ts).
 
+In a stadium it is about how near you are, how high, and your angle to the pitch. Columns and the railing in front of an upper tier cost points too, by how much of the field the railing hides. That code is in [web/lib/stadium.ts](web/lib/stadium.ts).
+
 ## Built with
 
 Next.js, FastAPI, Postgres, React Three Fiber, three.js, Blender, Tailwind CSS, Vitest. The typeface is Anek, by Ek Type.

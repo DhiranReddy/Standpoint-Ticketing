@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { asset } from "./asset";
 
 type Meta = {
   range: Record<string, number>;
@@ -18,13 +19,13 @@ export type Bake = {
 };
 
 const get = async (url: string) => {
-  const r = await fetch(url);
+  const r = await fetch(asset(url));
   if (!r.ok) throw new Error(`${url} answered ${r.status}`);
   return r;
 };
 
 async function texture(url: string, perVertex = false) {
-  const t = await new THREE.TextureLoader().loadAsync(url);
+  const t = await new THREE.TextureLoader().loadAsync(asset(url));
   t.flipY = false;
   t.generateMipmaps = false;
   t.minFilter = t.magFilter = perVertex ? THREE.NearestFilter : THREE.LinearFilter;
@@ -32,16 +33,15 @@ async function texture(url: string, perVertex = false) {
 }
 
 async function load(id: string): Promise<Bake> {
-  const at = `/venues/${id}`;
-  const meta: Meta = await (await get(`${at}/bake.json`)).json();
+  const meta: Meta = await (await get(`${id}/bake.json`)).json();
   const light = async (name: string, perVertex: boolean): Promise<Light> => {
-    const [house, film] = await Promise.all(["house", "film"].map((s) => texture(`${at}/${name}-${s}.webp`, perVertex)));
+    const [house, film] = await Promise.all(["house", "film"].map((s) => texture(`${id}/${name}-${s}.webp`, perVertex)));
     return { house, film, houseRange: meta.range[`${name}-house`], filmRange: meta.range[`${name}-film`] };
   };
-  const bin = async (name: string) => (await get(`${at}/${name}.bin`)).arrayBuffer();
+  const bin = async (name: string) => (await get(`${id}/${name}.bin`)).arrayBuffer();
 
   const [detail, hallLight, hallBin, ...seats] = await Promise.all([
-    new THREE.TextureLoader().loadAsync("/venues/detail.webp"),
+    new THREE.TextureLoader().loadAsync(asset("detail.webp")),
     light("hall", false),
     bin("hall"),
     ...meta.seats.map(async (s, i) => {

@@ -6,6 +6,7 @@ import { Suspense, use, useEffect, useLayoutEffect, useMemo, useRef, useState } 
 import * as THREE from "three";
 import { loadBake, type Bake } from "@/lib/bake";
 import { hallFragment, hallVertex, seatFragment, seatVertex } from "@/lib/shaders";
+import { asset } from "@/lib/asset";
 import { EYE_HEIGHT, type Hall, type Seat } from "@/lib/venue";
 import Rig, { reducedMotion, type Place } from "./rig";
 
@@ -81,7 +82,7 @@ function Room({ bake, hall, media, stills }: { bake: Bake } & Pick<Props, "hall"
 /** Seconds each still stays up. */
 const SHOT = 9;
 /** Films with footage. The rest show stills that drift slowly. */
-const FOOTAGE: Record<string, string> = { "salt-coast": "/venues/film.mp4" };
+const FOOTAGE: Record<string, string> = { "salt-coast": asset("film.mp4") };
 
 /** An upright poster shown whole on a wide screen, over a dim blur of itself. */
 function mount(poster: HTMLImageElement, shape: number) {

@@ -5,7 +5,8 @@ import { useThree } from "@react-three/fiber";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import { mergeGeometries, mergeVertices } from "three/addons/utils/BufferGeometryUtils.js";
-import { columns, opening, place, RAD, reach, walk, wallsOf, type Bank, type Circuit, type Roof, type Stadium } from "@/lib/stadium";
+import { asset } from "@/lib/asset";
+import { columns, opening, place, RAD, RAIL, railed, reach, walk, wallsOf, type Bank, type Circuit, type Roof, type Stadium } from "@/lib/stadium";
 import { turning } from "@/lib/race";
 import Track from "./track";
 import { blades, boards, canvas, cement, dice, mesh as wire, outside, roofing, turf } from "./stadium-textures";
@@ -251,8 +252,8 @@ export function Ground({ stadium: s, night }: { stadium: Stadium; night: boolean
       const light = line.map(([r, y], i) => (i % 2 ? (last = shade(opening(s, { ...place(s, middle, r), y })) * 0.95) : last * 0.86));
       return [sweep(s, line, stand.from, stand.to, { light }), cap(s, line, stand.from), cap(s, line, stand.to)];
     });
-    const uppers = s.stands.filter((t) => t.banks[0].y > 3);
-    const front = (y0: number, y1: number, out = 0.55) => uppers.map((t) => sweep(s, [[t.banks[0].r - out, t.banks[0].y + y0], [t.banks[0].r - out, t.banks[0].y + y1]], t.from, t.to));
+    const uppers = s.stands.filter(railed);
+    const front = (y0: number, y1: number, out = RAIL.out) => uppers.map((t) => sweep(s, [[t.banks[0].r - out, t.banks[0].y + y0], [t.banks[0].r - out, t.banks[0].y + y1]], t.from, t.to));
     const glass = s.stands.filter((t) => depth(t.banks[0]) < 5).map((t) => {
       const back = t.banks[0].r + depth(t.banks[0]) * t.banks[0].pitch - 0.4;
       return sweep(s, [[back, t.banks[0].y + 0.9], [back, t.banks[0].y + 3]], t.from, t.to);
@@ -300,7 +301,7 @@ export function Ground({ stadium: s, night }: { stadium: Stadium; night: boolean
     return {
       tiers: join([...tiers, ...ends]), wall, posts, masts, bank, ring, facade, net, stain,
       fascia: uppers.length ? join(front(-0.75, 0.35)) : null,
-      rails: uppers.length ? join([...front(0.6, 0.625), ...front(1.0, 1.04)]) : null,
+      rails: uppers.length ? join(RAIL.bars.flatMap(([low, high]) => front(low, high))) : null,
       glass: glass.length ? join(glass) : null,
       edge: s.circuit ? null : {
         mesh: sweep(s, [[fence, 0.05], [fence, 2.3]], 0, 360),
@@ -471,7 +472,7 @@ export function Surroundings({ stadium: s, night }: { stadium: Stadium; night: b
   const gl = useThree((t) => t.gl);
   useEffect(() => {
     let gone = false;
-    fetch(`/venues/around/${s.id}.json`).then((r) => (r.ok ? r.json() : null)).then((d) => gone || setAround(d)).catch(() => {});
+    fetch(asset(`around/${s.id}.json`)).then((r) => (r.ok ? r.json() : null)).then((d) => gone || setAround(d)).catch(() => {});
     return () => void (gone = true);
   }, [s]);
   useEffect(() => void (gl.shadowMap.needsUpdate = true), [around, gl]);
