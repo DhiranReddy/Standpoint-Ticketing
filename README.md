@@ -258,3 +258,7 @@ In a stadium it is about how near you are, how high, and your angle to the pitch
 ## Built with
 
 Next.js, FastAPI, Postgres, React Three Fiber, three.js, Blender, Tailwind CSS, Vitest. The typeface is Anek, by Ek Type.
+
+## Licence
+
+The code is under the [MIT licence](LICENSE). Some things in here belong to others: the streets around each ground come from [OpenStreetMap](https://www.openstreetmap.org/copyright) under the Open Database License, film details and posters come from TMDB, and team and venue names belong to their owners. Standpoint has no link with any of them.

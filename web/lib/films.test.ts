@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import type { Listed } from "./api";
-import { cinemas, narrow, split } from "./films";
+import { cinemas, narrow, opening, split } from "./films";
 
 const film = (title: string, ...places: string[]) =>
   ({ slug: title, title, local_title: null, language: "Kannada", venues: places.map((name) => ({ name, area: "Town", shows: [{ id: 1 }] })) }) as unknown as Listed;
@@ -35,4 +35,12 @@ test("choosing a cinema leaves only its films and its showtimes", () => {
   expect(names(got)).toEqual(["Dune: Part Three", "Amélie"]);
   expect(got[0].venues.map((v) => v.name)).toEqual(["PVR"]);
   expect(cinemas(all)).toEqual(["INOX, Town", "PVR, Town", "Urvashi, Town"]);
+});
+
+test("the page opens with the first few films that lead the whole list", () => {
+  const many = Array.from({ length: 30 }, (_, i) => film(`${i}`, ...(i % 2 ? ["INOX", "PVR"] : ["PVR"])));
+  expect(names(opening(many))).toEqual(names(split(many).main).slice(0, 6));
+  // The same films lead when they're all there is, so nothing moves when the rest arrive.
+  expect(split(opening(many)).main).toEqual(opening(many));
+  expect(names(opening(all))).toEqual(["Dune: Part Three", "King"]);
 });

@@ -223,7 +223,7 @@ function Picker({ house, show, status: opening, asked }: Props) {
       let again = 5;
       try {
         const r = await fetch(`/api/shows/${show.id}/line`, { method: "POST" });
-        // Not signed in, or sales have closed. Holding a seat says which.
+        // Sales have closed. Holding a seat says which.
         if (stopped || (r.status >= 400 && r.status < 500)) return;
         if (r.ok) {
           const now: { waiting: number | null; again?: number } = await r.json();

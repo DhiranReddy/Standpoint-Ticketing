@@ -418,9 +418,11 @@ def model_on_sale(db, show_id: int) -> str:
 
 
 @app.post("/api/shows/{show_id}/line")
-def join_line(show_id: int, db: Db, user: Member):
-    """Joins the line, or says how far you've come. Waiting is null once it's your turn."""
+def join_line(show_id: int, db: Db, user: Visitor):
+    """Joins the line, or says how far you've come. Waiting is null once it's your turn, or if you're only looking around: holding a seat is what asks you to sign in."""
     model_on_sale(db, show_id)
+    if not user:
+        return {"waiting": None}
     waiting = line.join(db, show_id, user["id"])
     return {"waiting": waiting} | ({"again": line.again(waiting)} if waiting else {})
 

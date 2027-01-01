@@ -3,9 +3,10 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { useState } from "react";
-import type { Listed } from "@/lib/api";
+import { useEffect, useState } from "react";
+import type { Listed, Listings } from "@/lib/api";
 import { cinemas, narrow, split } from "@/lib/films";
+import { patient } from "@/lib/patient";
 import { clock, length, rupees } from "@/lib/when";
 import Tapped from "./tapped";
 
@@ -19,7 +20,31 @@ const MORE = "mt-6 min-h-12 bg-blank px-5 text-lg font-bold text-ink outline-off
 
 const facts = (f: Listed) => [f.language, f.genre?.toLowerCase(), f.certificate, f.minutes && length(f.minutes)].filter(Boolean).join(", ");
 
-export default function FilmList({ films }: { films: Listed[] }) {
+/** Whole lists this tab has already fetched, so coming back from a show opens at the same height. */
+const kept = new Map<string, Listed[]>();
+
+export default function FilmList({ films: first, total, city, day, language }: { films: Listed[]; total: number; city: string; day: string; language?: string }) {
+  const key = `${city} ${day} ${language ?? ""}`;
+  const [got, setGot] = useState<{ key: string; films: Listed[] | null }>({ key: "", films: null });
+  const [tries, setTries] = useState(0);
+  const partial = first.length < total;
+  const whole = !partial ? first : ((got.key === key ? got.films : null) ?? kept.get(key));
+  const failed = !whole && got.key === key;
+  const films = whole ?? first;
+  useEffect(() => {
+    if (!partial) return;
+    let gone = false;
+    patient(() => fetch(`/api/cities/${city}?${new URLSearchParams({ kind: "movie", day })}`))
+      .then((r) => (r.ok ? r.json() : Promise.reject()))
+      .then(({ events }: Listings) => {
+        const all = language ? events.filter((f) => f.language === language) : events;
+        kept.set(key, all);
+        if (!gone) setGot({ key, films: all });
+      })
+      .catch(() => gone || setGot({ key, films: null }));
+    return () => void (gone = true);
+  }, [partial, key, city, day, language, tries]);
+
   const asked = useSearchParams();
   const [typed, setTyped] = useState(asked?.get("film") ?? "");
   const [cinema, setCinema] = useState(asked?.get("cinema") ?? "");
@@ -51,9 +76,9 @@ export default function FilmList({ films }: { films: Listed[] }) {
           {(cinema && !places.includes(cinema) ? [cinema, ...places] : places).map((p) => <option key={p}>{p}</option>)}
         </select>
       </div>
-      <p role="status" className="sr-only">{looking ? `${lead.length + more.length} films found` : ""}</p>
+      <p role="status" className="sr-only">{looking && whole ? `${lead.length + more.length} films found` : ""}</p>
 
-      {lead.length + more.length === 0 && (
+      {lead.length + more.length === 0 && whole && (
         <p className="mt-10 text-lg">
           No film here{typed.trim() && <> called “{typed.trim()}”</>}{cinema && <> at {cinema}</>} on this day.{" "}
           <button type="button" className="min-h-11 underline underline-offset-4" onClick={() => look("", "")}>See them all</button>
@@ -70,6 +95,12 @@ export default function FilmList({ films }: { films: Listed[] }) {
           )}
         </section>
       )}
+      {failed ? (
+        <p role="status" className="mt-8 text-lg">
+          The other {total - first.length} films didn&apos;t load.{" "}
+          <button type="button" className="min-h-11 underline underline-offset-4" onClick={() => { setGot({ key: "", films: null }); setTries(tries + 1); }}>Try again</button>
+        </p>
+      ) : !whole && <p role="status" className="mt-8 text-lg text-neutral-300">Getting the other {total - first.length} films…</p>}
     </>
   );
 }

@@ -275,6 +275,19 @@ def test_cinemas_get_a_hall_of_their_own_size(api):
         assert wrong == 0, "the listing shows the hall's real cheapest price"
 
 
+def test_old_shows_nobody_booked_are_cleared_away(api, people):
+    sign_in(api)
+    with main.pool.connection() as db:
+        booked, free, recent = [db.execute("""INSERT INTO shows (event, venue, starts_at, format, price_from, model)
+                                              VALUES ('carrom', 'maison-pvr-bandra-kurla-complex-mumbai', now() + interval '4 days' + random() * interval '1 day', '2D', 180, 'cinema') RETURNING id""").fetchone()["id"] for _ in range(3)]
+    assert api.post(f"/api/shows/{booked}/hold", json={"seats": ["M16"]}).status_code == 201
+    with main.pool.connection() as db:
+        db.execute("UPDATE shows SET starts_at = starts_at - interval '8 days' WHERE id = ANY(%s)", ([booked, free],))
+        db.execute("UPDATE shows SET starts_at = now() - interval '3 hours' WHERE id = %s", (recent,))
+        main.catalogue.add_shows(db, main.today())
+    assert [api.get(f"/api/shows/{s}").status_code for s in (booked, free, recent)] == [200, 404, 200]
+
+
 def test_a_booked_show_keeps_the_hall_it_was_booked_in(api, people):
     """When a cinema gets a different hall, M16 may not exist there. Shows nobody booked just move."""
     sign_in(api)

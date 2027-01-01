@@ -248,6 +248,8 @@ def add_shows(db, today: date, real: list[tuple[str, str]] = ()):
     if real:
         db.execute("""DELETE FROM shows s USING events e WHERE e.slug = s.event AND e.kind = 'movie' AND e.slug NOT LIKE 'tmdb-%' AND s.starts_at > now()
                       AND NOT EXISTS (SELECT 1 FROM orders WHERE show_id = s.id)""")
+    # Over for a day, and nobody ever tried to book it. About 2,500 a day, which would fill a free database in the end.
+    db.execute("DELETE FROM shows s WHERE starts_at < now() - interval '1 day' AND NOT EXISTS (SELECT 1 FROM orders WHERE show_id = s.id)")
     playing: dict[tuple, set] = {}
     used = set()
     for r in db.execute("""SELECT s.event, s.venue, s.starts_at, v.city, (s.starts_at AT TIME ZONE 'Asia/Kolkata')::date AS day

@@ -100,13 +100,16 @@ def test_forty_arriving_together_each_get_their_own_place(api, show):
     assert got.count(None) >= 2
 
 
-def test_each_show_has_its_own_line_and_you_must_sign_in(api, show):
+def test_each_show_has_its_own_line_and_looking_around_does_not_join(api, show):
     with main.pool.connection() as db:
         other = db.execute("SELECT id FROM shows WHERE id <> %s AND starts_at > now() + interval '1 hour' LIMIT 1", (show,)).fetchone()["id"]
     for n in range(3):
         stand_in(api, show, buyer(n))
     assert stand_in(api, other, buyer(9)) == {"waiting": None}
-    assert api.post(f"/api/shows/{show}/line").status_code == 401
+    signed_out = api.post(f"/api/shows/{show}/line")
+    assert (signed_out.status_code, signed_out.json()) == (200, {"waiting": None})
+    with main.pool.connection() as db:
+        assert db.execute("SELECT count(*) AS n FROM line WHERE show_id = %s", (show,)).fetchone()["n"] == 3
     assert api.post("/api/shows/999999999/line", headers=buyer(10)).status_code == 404
 
 

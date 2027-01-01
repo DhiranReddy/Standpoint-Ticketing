@@ -13,6 +13,9 @@ export function split(films: Listed[]) {
   return { main, rest: films.filter((f) => !main.includes(f)) };
 }
 
+/** The films a page opens with. A big city has over a hundred, and the browser asks for the rest once the page is up. */
+export const opening = (films: Listed[]) => split(films).main.slice(0, 6);
+
 /** The films whose title has every word typed so far, at one cinema or all of them. */
 export function narrow(films: Listed[], typed: string, cinema: string): Listed[] {
   const words = plain(typed).split(/\s+/).filter(Boolean);

@@ -6,6 +6,7 @@ import Tapped from "@/components/tapped";
 import Foot from "@/components/foot";
 import TopBar from "@/components/top-bar";
 import { getListings, getUser, type Kind, type Listed } from "@/lib/api";
+import { opening } from "@/lib/films";
 import { KINDS, summary } from "@/lib/search";
 import { clock, longDay, rupees, shortDay } from "@/lib/when";
 
@@ -17,7 +18,7 @@ async function asked({ params, searchParams }: PageProps<"/in/[city]">) {
   const k = one(q.kind);
   const kind: Kind = k === "cricket" || k === "football" || k === "racing" ? k : "movie";
   const day = /^\d{4}-\d{2}-\d{2}$/.test(one(q.day) ?? "") ? one(q.day) : undefined;
-  return { slug, kind, day, language: one(q.language) };
+  return { slug, kind, day, language: one(q.language), looking: !!(q.film || q.cinema) };
 }
 
 export async function generateMetadata(props: PageProps<"/in/[city]">): Promise<Metadata> {
@@ -28,7 +29,7 @@ export async function generateMetadata(props: PageProps<"/in/[city]">): Promise<
 }
 
 export default async function InCity(props: PageProps<"/in/[city]">) {
-  const { slug, kind, day, language } = await asked(props);
+  const { slug, kind, day, language, looking } = await asked(props);
   const [{ city, kinds, days, day: open, events: all }, user] = await Promise.all([getListings(slug, kind, day), getUser()]);
   // In the order the films come, so the city's own language leads.
   const languages = kind === "movie" ? Map.groupBy(all.filter((e) => e.language), (e) => e.language!) : new Map<string, Listed[]>();
@@ -88,7 +89,7 @@ export default async function InCity(props: PageProps<"/in/[city]">) {
         {language && events.length === 0 ? (
           <p className="mt-10 text-lg">No {language} films on this day. <Link className="underline underline-offset-4" href={link(open ?? undefined)}>See them all</Link>.</p>
         ) : events.length === 0 && <p className="mt-10 text-lg">Nothing is listed here yet. Try another day or <Link className="underline underline-offset-4" href="/cities">another city</Link>.</p>}
-        {kind === "movie" ? events.length > 0 && <FilmList films={events} /> : <ul>{events.map((e) => <li key={e.slug}><Match match={e} /></li>)}</ul>}
+        {kind === "movie" ? events.length > 0 && <FilmList films={looking ? events : opening(events)} total={events.length} city={city.slug} day={open!} language={language} /> : <ul>{events.map((e) => <li key={e.slug}><Match match={e} /></li>)}</ul>}
         {kind !== "movie" && events.length > 0 && (
           <p className="mt-10 max-w-prose text-sm text-neutral-300">
             A demo. The {kind === "racing" ? "circuit is" : "teams and grounds are"} real, but the {kind === "racing" ? "race" : "fixtures"}, times and prices are made up, and tickets here won&apos;t get you in.

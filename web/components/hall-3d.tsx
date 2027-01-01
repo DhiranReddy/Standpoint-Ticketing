@@ -343,6 +343,16 @@ function usePlace({ hall, seats, seated, near }: Pick<Props, "hall" | "seats" | 
   }, [hall, seats, seated, near]);
 }
 
+/** Draws a hall 30 times a second, plenty for a film. Moving the camera asks for more. */
+function Projector() {
+  const invalidate = useThree((s) => s.invalidate);
+  useEffect(() => {
+    const timer = setInterval(() => invalidate(), 1000 / 30);
+    return () => clearInterval(timer);
+  }, [invalidate]);
+  return null;
+}
+
 function Scene(props: Props) {
   const bake = use(loadBake(props.hall.id));
   return (
@@ -361,8 +371,9 @@ export default function Hall3D(props: Props) {
   }, [props.hall.id]);
   return (
     <>
-      <Canvas dpr={[1, 2]} gl={{ antialias: true, powerPreference: "high-performance" }} camera={{ near: 0.08, far: 60 }} style={{ touchAction: "none" }} onCreated={({ gl }) => (gl.toneMappingExposure = 1.25)}>
+      <Canvas frameloop="demand" dpr={[1, 2]} gl={{ antialias: true, powerPreference: "high-performance" }} camera={{ near: 0.08, far: 60 }} style={{ touchAction: "none" }} onCreated={({ gl }) => (gl.toneMappingExposure = 1.25)}>
         <color attach="background" args={["#000"]} />
+        <Projector />
         <Rig place={place} covered={props.covered} />
         <Suspense fallback={null}>
           <Scene {...props} />
