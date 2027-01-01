@@ -73,6 +73,7 @@ Standpoint is a seat-booking platform for Indian venues: cinemas, cricket and fo
 - Pay through Razorpay's test mode, then get a signed QR ticket for each seat that works once at the door
 - Cancel a booking up to two hours before the start for a full refund, and its seats go straight back on sale
 - Add a booking to your calendar
+- A ground is drawn again only when something in it changes, so a still picture costs a phone nothing
 - Seats other people take fold up while you watch
 - When a sale is busy, a waiting line in arrival order that shows your number
 - With a free TMDB key: every film TMDB lists in Indian theatres now, with each city's own language first and a language filter, their pictures on the hall's screen, and their trailers from your seat
@@ -203,7 +204,7 @@ With Docker's database instead, make it with `docker compose exec db createdb -U
 4. Register your site's address with the auth service, as in [Signing in](#signing-in). Without that nobody can sign in.
 5. For payments, you can add a webhook in Razorpay's test mode to `https://<your site>/api/razorpay/webhook`, as in [Paying](#paying).
 
-Free plans have limits: the site and the API each sleep after 15 quiet minutes and take about a minute to wake. Neon's sleeps too, and wakes by itself.
+Free plans have limits: the site and the API each sleep after 15 quiet minutes and take a minute or two to wake. Pages wait for it, then keep trying. [A check](.github/workflows/watch.yml) looks at the live site three times a day, and GitHub emails you if it finds no shows. Errors in people's browsers go to the site's log on Render. Neon's sleeps too, and wakes by itself.
 
 ## How a seat is never sold twice
 

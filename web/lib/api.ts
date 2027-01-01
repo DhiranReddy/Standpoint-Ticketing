@@ -1,6 +1,7 @@
 import "server-only";
 import { cookies } from "next/headers";
 import { notFound, redirect } from "next/navigation";
+import { patient } from "./patient";
 
 const API = process.env.API_URL ?? "http://localhost:8010";
 
@@ -31,7 +32,10 @@ export type Bought = Order & {
 export type AtDoor = { seat: string; used_at: string | null; cancelled: boolean; name: string; title: string; starts_at: string; venue: string };
 export type User = { name: string; email: string };
 
-const ask = async (path: string) => fetch(`${API}/api${path}`, { cache: "no-store", headers: { cookie: (await cookies()).toString() } });
+const ask = async (path: string) => {
+  const cookie = (await cookies()).toString();
+  return patient(() => fetch(`${API}/api${path}`, { cache: "no-store", headers: { cookie } }));
+};
 
 async function get<T>(path: string): Promise<T> {
   const r = await ask(path);

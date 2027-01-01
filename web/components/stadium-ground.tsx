@@ -469,13 +469,16 @@ export function Surroundings({ stadium: s, night }: { stadium: Stadium; night: b
   // As far as the map goes, a little more than REACH in tools/around.py.
   const REACH = s.circuit ? 1120 : 540;
   const [around, setAround] = useState<Around | null>(null);
-  const gl = useThree((t) => t.gl);
+  const { gl, invalidate } = useThree();
   useEffect(() => {
     let gone = false;
     fetch(asset(`around/${s.id}.json`)).then((r) => (r.ok ? r.json() : null)).then((d) => gone || setAround(d)).catch(() => {});
     return () => void (gone = true);
   }, [s]);
-  useEffect(() => void (gl.shadowMap.needsUpdate = true), [around, gl]);
+  useEffect(() => {
+    gl.shadowMap.needsUpdate = true;
+    invalidate();
+  }, [around, gl, invalidate]);
 
   const made = useMemo(() => {
     const a = around ?? { houses: [], roads: [], greens: [], water: [], trees: [] };
@@ -649,8 +652,9 @@ export function Surroundings({ stadium: s, night }: { stadium: Stadium; night: b
 /** A trunk and a lumpy crown about two metres across at size one, darker underneath. */
 function treetop(parts: number) {
   const roll = dice(29);
-  const lumps = [[0, 1.2, 0, parts > 1 ? 0.76 : 0.95], [0.55, 1.05, 0.15, 0.5], [-0.5, 1.1, 0.25, 0.52], [0.1, 1.0, -0.55, 0.5], [-0.15, 1.6, -0.1, 0.45]].slice(0, parts).map(([x, y, z, r]) => {
-    const g = new THREE.IcosahedronGeometry(r, 1);
+  const lumps = [[0, 1.2, 0, parts > 1 ? 0.76 : 0.95], [0.55, 1.05, 0.15, 0.5], [-0.5, 1.1, 0.25, 0.52], [0.1, 1.0, -0.55, 0.5], [-0.15, 1.6, -0.1, 0.45]].slice(0, parts).map(([x, y, z, r], n) => {
+    // There are thousands of trees, so only the biggest lump is round.
+    const g = new THREE.IcosahedronGeometry(r, n ? 0 : 1);
     const p = g.attributes.position;
     const bump = new Map<string, number>();
     for (let i = 0; i < p.count; i++) {
@@ -664,9 +668,9 @@ function treetop(parts: number) {
     g.deleteAttribute("uv");
     const soft = mergeVertices(g, 1e-3);
     soft.computeVertexNormals();
-    return soft.toNonIndexed();
+    return soft;
   });
-  const trunk = new THREE.CylinderGeometry(0.06, 0.09, 1, 5).translate(0, 0.5, 0).toNonIndexed();
+  const trunk = new THREE.CylinderGeometry(0.06, 0.09, 1, 5, 1, true).translate(0, 0.5, 0);
   trunk.deleteAttribute("uv");
   const g = mergeGeometries([...lumps, trunk])!;
   const p = g.attributes.position;

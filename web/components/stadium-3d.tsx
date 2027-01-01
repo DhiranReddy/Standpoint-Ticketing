@@ -2,7 +2,7 @@
 /* eslint-disable react-hooks/immutability -- three.js objects are changed in place */
 
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
-import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { blocksIn, flat, frame, nearest, opening, place as put, RAD, reach, roofAt, signs, sunAt, within, type Stadium, type StadiumSeat, type Stand } from "@/lib/stadium";
@@ -31,6 +31,8 @@ type Props = {
 const COLOURS: Record<string, string> = { ...SEAT_COLOURS, taken: "#2c2e31", mine: "#fffaf0" };
 /** Blocks closer than this get seats with legs and thickness. */
 const DETAIL = 48;
+/** And closer than this, seats with round corners too. */
+const ROUND = 20;
 const BRIGHT = 0.95;
 
 type Block = { stand: Stand; number: number; from: number; to: number; seats: StadiumSeat[]; /** Brightness of each seat, from how much sky it sees. */ light: Float32Array };
@@ -71,8 +73,9 @@ function shell(across: number, close: boolean) {
   return mergeGeometries([g, bar(0.04, 0.4, 0.05, 0, 0.2, 0.12), bar(0.5, 0.04, 0.04, 0, 0.385, 0.02), bar(0.04, 0.04, 0.26, 0, 0.385, 0)])!;
 }
 
-function BlockSeats({ block, sold, picked, seated, shapes }: { block: Block; sold: Set<string>; picked: string[]; seated: StadiumSeat | null; shapes: Record<"far" | "close", THREE.BufferGeometry> }) {
+function BlockSeats({ block, sold, picked, seated, shapes }: { block: Block; sold: Set<string>; picked: string[]; seated: StadiumSeat | null; shapes: Record<"far" | "middle" | "close", THREE.BufferGeometry> }) {
   const mesh = useRef<THREE.InstancedMesh>(null!);
+  const invalidate = useThree((t) => t.invalidate);
   const centre = useMemo(() => {
     const m = block.seats[Math.floor(block.seats.length / 2)];
     return new THREE.Vector3(m.x, m.y, m.z);
@@ -97,9 +100,11 @@ function BlockSeats({ block, sold, picked, seated, shapes }: { block: Block; sol
     mesh.current.instanceMatrix.needsUpdate = true;
     mesh.current.instanceColor!.needsUpdate = true;
     mesh.current.computeBoundingSphere();
-  }, [block, sold, picked, seated]);
+    invalidate();
+  }, [block, sold, picked, seated, invalidate]);
   useFrame(({ camera }) => {
-    mesh.current.geometry = camera.position.distanceTo(centre) < DETAIL ? shapes.close : shapes.far;
+    const away = camera.position.distanceTo(centre);
+    mesh.current.geometry = away < ROUND ? shapes.close : away < DETAIL ? shapes.middle : shapes.far;
   });
   return (
     <instancedMesh ref={mesh} args={[shapes.far, undefined, block.seats.length]} userData={{ block }} receiveShadow>
@@ -144,7 +149,7 @@ function Names({ stadium: s }: { stadium: Stadium }) {
 /** Daylight from the sun and the painted sky, or the four towers at night. */
 function Light({ stadium: s, start, night }: { stadium: Stadium; start: Date; night: boolean }) {
   const sun = useMemo(() => sunAt(start, s.place.lat, s.place.lon), [start, s]);
-  const { gl, scene } = useThree();
+  const { gl, scene, invalidate } = useThree();
   const light = useRef<THREE.DirectionalLight>(null!);
   // Grounds without towers have their lamps along the edge of the roof.
   const lamps = useMemo(() => (s.masts.length ? s.masts : [45, 135, 225, 315].map((b): [number, number, number] => {
@@ -164,13 +169,14 @@ function Light({ stadium: s, start, night }: { stadium: Stadium; start: Date; ni
     // Nothing moves, so the shadows are drawn once.
     gl.shadowMap.autoUpdate = false;
     gl.shadowMap.needsUpdate = true;
+    invalidate();
     return () => {
       scene.background = scene.environment = null;
       made.dispose();
       picture.dispose();
       maker.dispose();
     };
-  }, [gl, scene, sun, night]);
+  }, [gl, scene, sun, night, invalidate]);
   const d = put({}, night ? 40 : sun.from, Math.cos(sun.height * RAD) * away);
   const warm = Math.max(0, Math.min(1, 1 - sun.height / 30));
   return (
@@ -232,9 +238,11 @@ function Taps({ stadium: s, seated, near, whole, onSeat, onNear }: Pick<Props, "
 
 /** Opens up under a roof, as eyes do, so covered rows aren't gloomy close up. */
 function Eyes({ light }: { light: number }) {
-  useFrame(({ gl }, dt) => {
+  useFrame(({ gl, invalidate }, dt) => {
     const goal = BRIGHT * Math.min(1.9, 1 / light);
-    gl.toneMappingExposure += (goal - gl.toneMappingExposure) * (1 - Math.exp(-dt * 3));
+    // The first frame after a rest comes with the whole rest as its time.
+    gl.toneMappingExposure += (goal - gl.toneMappingExposure) * (1 - Math.exp(-Math.min(dt, 0.05) * 3));
+    if (Math.abs(goal - gl.toneMappingExposure) > 0.002) invalidate();
   });
   return null;
 }
@@ -243,6 +251,19 @@ function Eyes({ light }: { light: number }) {
 function Lens({ near }: { near: number }) {
   const camera = useThree((t) => t.camera);
   useEffect(() => void (camera.near = near), [camera, near]);
+  return null;
+}
+
+/** Has the graphics card get every material ready at once, before the first picture. Left to the first picture it does them one by one, which takes seconds on a first visit. */
+function Warm({ onReady }: { onReady: () => void }) {
+  const { gl, scene, camera } = useThree();
+  useEffect(() => {
+    let gone = false;
+    // The streets can arrive meanwhile and replace a material, and three.js would wait for the old one for ever.
+    const enough = new Promise((done) => setTimeout(done, 3000));
+    Promise.race([gl.compileAsync(scene, camera), enough]).catch(() => {}).then(() => gone || onReady());
+    return () => void (gone = true);
+  }, [gl, scene, camera, onReady]);
   return null;
 }
 
@@ -317,6 +338,8 @@ function usePlace({ stadium: s, seated, near, whole }: Pick<Props, "stadium" | "
 export default function Stadium3D(props: Props) {
   const { stadium: s, seats, start, seated, near } = props;
   const place = usePlace(props);
+  const [ready, setReady] = useState(false);
+  const onReady = useCallback(() => setReady(true), []);
   const night = useMemo(() => sunAt(start, s.place.lat, s.place.lon).height < 0, [start, s]);
   const blocks = useMemo(() => {
     const by = Map.groupBy(seats, (x) => `${x.stand} ${x.block}`);
@@ -336,9 +359,10 @@ export default function Stadium3D(props: Props) {
     });
   }, [s, seats]);
   const looking = !seated && near ? blocks.find((b) => b.stand.code === near.stand && b.number === near.block) : null;
-  const shapes = useMemo(() => ({ far: shell(1, false), close: shell(6, true) }), []);
+  const shapes = useMemo(() => ({ far: shell(1, false), middle: shell(2, true), close: shell(6, true) }), []);
   return (
-    <Canvas shadows dpr={[1, 1.75]} gl={{ antialias: true, powerPreference: "high-performance" }} camera={{ near: 0.25, far: 5200 }} style={{ touchAction: "none" }} onCreated={({ gl }) => Object.assign(gl, { toneMapping: THREE.ACESFilmicToneMapping, toneMappingExposure: BRIGHT })}>
+    // Cars lap a circuit all the time. At any other ground nothing moves unless you do, so a still picture costs nothing.
+    <Canvas frameloop={!ready ? "never" : s.circuit ? "always" : "demand"} shadows dpr={[1, 1.75]} gl={{ antialias: true, powerPreference: "high-performance" }} camera={{ near: 0.25, far: 5200 }} style={{ touchAction: "none" }} onCreated={({ gl }) => Object.assign(gl, { toneMapping: THREE.ACESFilmicToneMapping, toneMappingExposure: BRIGHT })}>
       <fogExp2 attach="fog" args={[night ? "#22242e" : "#c3ced2", s.circuit ? 0.0003 : 0.00062]} />
       <Rig place={place} covered={props.covered} />
       <Light stadium={s} start={start} night={night} />
@@ -350,6 +374,7 @@ export default function Stadium3D(props: Props) {
       <Eyes light={looking ? looking.light[looking.seats.indexOf(near!)] ** 1.5 : 1} />
       <Pace />
       <Taps {...props} />
+      <Warm onReady={onReady} />
     </Canvas>
   );
 }

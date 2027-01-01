@@ -26,6 +26,7 @@ export default async function Privacy({ searchParams }: PageProps<"/privacy">) {
             <li><strong>Your bookings</strong>: the show, seats, price, payment number, and when a ticket was used.</li>
             <li><strong>Your city</strong>, so it only has to ask once.</li>
             <li><strong>That you&apos;re signed in</strong>, for 30 days or until you sign out.</li>
+            <li><strong>What broke</strong>, if the site goes wrong in your browser: the error, the kind of page and the browser, not who you are.</li>
           </ul>
           <p className="mt-3">It never sees your password or your card.</p>
 
@@ -38,7 +39,8 @@ export default async function Privacy({ searchParams }: PageProps<"/privacy">) {
             <li><strong>Google or GitHub</strong>, if you sign in with them.</li>
             <li><strong>Razorpay</strong>, if you press Pay. It gets your name and email, and what you type in its box. Payments here are tests, so use a test card and never a real one.</li>
             <li><strong>YouTube</strong>, if you play a trailer. It loads only when you ask, from YouTube&apos;s address that sets fewer cookies.</li>
-            <li><strong>Render</strong>, which runs the site and its database in Singapore, and sees your internet address as any host does.</li>
+            <li><strong>Render</strong>, which runs the site in Singapore, and sees your internet address as any host does.</li>
+            <li><strong>Neon</strong>, which keeps the database in Singapore.</li>
             <li><strong>Door staff</strong>, who see the name, show and seat when they scan your ticket.</li>
           </ul>
 

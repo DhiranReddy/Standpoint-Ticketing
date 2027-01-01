@@ -29,8 +29,13 @@ export default function Rig({ place, covered }: { place: Place; covered: number 
   const camera = useThree((s) => s.camera) as THREE.PerspectiveCamera;
   const element = useThree((s) => s.gl.domElement);
   const size = useThree((s) => s.size);
+  // A ground is only drawn when asked, so everything that moves the camera asks.
+  const invalidate = useThree((s) => s.invalidate);
   const at = useRef(place);
-  useEffect(() => void (at.current = place), [place]);
+  useEffect(() => {
+    at.current = place;
+    invalidate();
+  }, [place, covered, invalidate]);
 
   const drag = useRef({ x: 0, y: 0 });
   const zoom = useRef(1);
@@ -66,8 +71,12 @@ export default function Rig({ place, covered }: { place: Place; covered: number 
       const { limit, rate } = at.current;
       d.x = THREE.MathUtils.clamp(d.x + dx * rate, -limit[0], limit[0]);
       d.y = THREE.MathUtils.clamp(d.y + dy * rate, -limit[1], limit[1]);
+      invalidate();
     };
-    const scale = (k: number) => (zoom.current = THREE.MathUtils.clamp(zoom.current * k, at.current.closest, 1));
+    const scale = (k: number) => {
+      zoom.current = THREE.MathUtils.clamp(zoom.current * k, at.current.closest, 1);
+      invalidate();
+    };
     const down = (e: PointerEvent) => touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
     const move = (e: PointerEvent) => {
       const p = touches.get(e.pointerId);
@@ -106,7 +115,7 @@ export default function Rig({ place, covered }: { place: Place; covered: number 
       window.removeEventListener("pointercancel", up);
       box.removeEventListener("keydown", key);
     };
-  }, [element]);
+  }, [element, invalidate]);
 
   const goal = useMemo(() => ({ pos: new THREE.Vector3(), aim: new THREE.Vector3(), across: 60 }), []);
   const ease = useRef({ x: 0, y: 0, zoom: 1 });
@@ -142,6 +151,7 @@ export default function Rig({ place, covered }: { place: Place; covered: number 
     camera.fov = Math.min(86, (2 * Math.atan((Math.tan((n.across * Math.PI) / 360) * size.height) / free) * 180) / Math.PI);
     camera.updateProjectionMatrix();
     place.after?.(step);
+    if (f.t < 1 || Math.abs(drag.current.x - s.x) + Math.abs(drag.current.y - s.y) + Math.abs(zoom.current - s.zoom) > 1e-4) invalidate();
   });
   return null;
 }
