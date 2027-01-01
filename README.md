@@ -57,6 +57,7 @@ Standpoint is a seat-booking platform for Indian venues: cinemas, cricket and fo
 - The house lights fall when you sit, and the film lights the room
 - A view score for every seat, from how wide the screen looks, how far off centre you are, and how much you look up
 - Compare up to ten seats by view and price
+- Find the best free seats side by side for your group and budget, scored by the worst view among them
 - A flat seat map that works by keyboard and screen reader, and takes over when a device has no 3D
 - A cricket and a football ground in each of the seven cities, up to 67,000 seats, with stands, tiers, roofs and streets that follow real ones. Pick a stand to see all of it, then a block, then a seat, and see how far off the pitch is and when the sun leaves you. [What's measured and what's estimated](docs/grounds.md)
 - The Buddh International Circuit, with 93,010 seats in 16 stands, cars going round, and how much of the track each seat sees

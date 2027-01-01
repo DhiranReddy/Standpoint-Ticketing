@@ -190,14 +190,27 @@ export function lap(s: Stadium): Lap {
 /** The nearest spot on the racing line. */
 export function nearest(s: Stadium, x: number, z: number) {
   const { line } = s.circuit!;
-  let best = { x: 0, z: 0, away: Infinity };
-  line.forEach(([ax, az], i) => {
-    const [bx, bz] = line[(i + 1) % line.length];
-    const [dx, dz] = [bx - ax, bz - az];
+  const best = { x: 0, z: 0, away: Infinity };
+  let [ax, az] = line[line.length - 1];
+  // Runs for every seat when looking for the best ones, so it makes nothing new on the way round.
+  for (const point of line) {
+    const bx = point[0];
+    const bz = point[1];
+    const dx = bx - ax;
+    const dz = bz - az;
     const t = Math.min(1, Math.max(0, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1)));
-    const away = Math.hypot(x - ax - dx * t, z - az - dz * t);
-    if (away < best.away) best = { x: ax + dx * t, z: az + dz * t, away };
-  });
+    const px = ax + dx * t;
+    const pz = az + dz * t;
+    const away = (x - px) * (x - px) + (z - pz) * (z - pz);
+    if (away < best.away) {
+      best.x = px;
+      best.z = pz;
+      best.away = away;
+    }
+    ax = bx;
+    az = bz;
+  }
+  best.away = Math.sqrt(best.away);
   return best;
 }
 
@@ -479,20 +492,32 @@ export function viewOf(seat: StadiumSeat, s: Stadium): StadiumView {
   return { score: Math.round(Math.min(100, Math.max(0, score))), distance, height, side, column, track: 0 };
 }
 
+/** The middle of every 20 metres or so of track, and how long that piece is. */
+const trackBits = new WeakMap<Circuit, [x: number, z: number, long: number][]>();
+function bitsOf(c: Circuit) {
+  let had = trackBits.get(c);
+  if (!had) {
+    had = c.line.flatMap(([x, z], i) => {
+      const [nx, nz] = c.line[(i + 1) % c.line.length];
+      const long = Math.hypot(nx - x, nz - z);
+      const steps = Math.ceil(long / 20);
+      return Array.from({ length: steps }, (_, k): [number, number, number] => [x + ((nx - x) * (k + 0.5)) / steps, z + ((nz - z) * (k + 0.5)) / steps, long / steps]);
+    });
+    trackBits.set(c, had);
+  }
+  return had;
+}
+
 /** Metres of track within 450 metres and in front of a seat. Trees, garages and other stands aren't counted, so it is the most you'd see. */
 function inSight(c: Circuit, seat: StadiumSeat) {
   const [ox, oz] = [Math.sin(seat.bearing * RAD), -Math.cos(seat.bearing * RAD)];
   let seen = 0;
-  c.line.forEach(([x, z], i) => {
-    const [nx, nz] = c.line[(i + 1) % c.line.length];
-    const long = Math.hypot(nx - x, nz - z);
-    const steps = Math.ceil(long / 20);
-    for (let k = 0; k < steps; k++) {
-      const [dx, dz] = [x + ((nx - x) * (k + 0.5)) / steps - seat.x, z + ((nz - z) * (k + 0.5)) / steps - seat.z];
-      const far = Math.hypot(dx, dz);
-      // Heads turn, but not to look behind the stand.
-      if (far < 450 && -(dx * ox + dz * oz) > far * 0.17) seen += long / steps;
-    }
-  });
+  for (const [x, z, long] of bitsOf(c)) {
+    const dx = x - seat.x;
+    const dz = z - seat.z;
+    const far2 = dx * dx + dz * dz;
+    // Heads turn, but not to look behind the stand.
+    if (far2 < 450 * 450 && -(dx * ox + dz * oz) > Math.sqrt(far2) * 0.17) seen += long;
+  }
   return seen;
 }

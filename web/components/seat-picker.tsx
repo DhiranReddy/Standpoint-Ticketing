@@ -9,6 +9,7 @@ import { buildSeats, viewFrom, type Hall, type Seat, type View } from "@/lib/ven
 import type { SeatStatus } from "@/lib/api";
 import { openCheckout, type Receipt } from "@/lib/checkout";
 import { presold } from "@/lib/presold";
+import { place, together } from "@/lib/together";
 import { PAPER } from "@/venues/cinema";
 import { SEAT_COLOURS, SEAT_PAPER } from "@/venues/stadiums";
 import SeatMap from "./seat-map";
@@ -351,6 +352,24 @@ function Picker({ house, show, status: opening, asked }: Props) {
   const toggle = (id: string) =>
     setChoice(picked.includes(id) ? picked.filter((x) => x !== id) : picked.length < MAX_SEATS ? [...picked, id] : picked);
 
+  // What was asked for, where we've already sent them, and the seats they're looking at now.
+  const [finder, setFinder] = useState<{ count: number; most: number; shown: string[]; now: string } | null>(null);
+  const prices = useMemo(() => [...new Set(seats.map((s) => s.price))].sort((a, b) => a - b), [seats]);
+  const find = (count: number, most: number, shown: string[] = []) => {
+    const look = (skip: string[]) => together({ seats, gone: sold, count, most, score: about.score, skip: new Set(skip) });
+    // After the last place, start again from the best.
+    const again = look(shown);
+    const found = again ?? look([]);
+    if (!found) return setNotice(`There aren't ${count} free seats together${most < Infinity ? ` for up to ${rupees.format(most)} each` : ""}. Try ${most < Infinity ? "a higher price or " : ""}fewer seats.`);
+    const ids = found.map((s) => s.id);
+    setNotice("");
+    setFinder({ count, most, shown: [...(again ? shown : []), place(found[0])], now: ids.join() });
+    setChoice(ids);
+    setNear(null);
+    setSeated(found[Math.floor((count - 1) / 2)]);
+  };
+  const finding = !!finder && !order && finder.now === picked.join();
+
   const sight = !stadium ? "screen" : stadium.circuit ? "track" : "field";
   const paper = `transition-colors duration-500 ${seated ? about.paper(seated) : "bg-blank"}`;
   const demo = stadium ? (
@@ -433,6 +452,12 @@ function Picker({ house, show, status: opening, asked }: Props) {
 
         {/* On a phone the clock and the Pay button matter more than the seat you already chose. */}
         <div aria-live="polite" className={`px-5 pt-4 pb-4 ${mine.length ? "stub-both" : "stub-top"} ${order && (!seated || isMine) ? "max-md:hidden" : ""} ${paper}`}>
+          {finding && (
+            <p className="-mt-3 mb-4 flex items-center justify-between gap-3 border-b border-ink/20">
+              <span className="font-semibold">{finder.shown.length === 1 ? "The best we found" : "Another spot"}</span>
+              <button type="button" onClick={() => find(finder.count, finder.most, finder.shown)} className="min-h-11 shrink-0 font-semibold underline underline-offset-4">Somewhere else</button>
+            </p>
+          )}
           {seated ? (
             <>
               <div className="flex items-end justify-between">
@@ -467,6 +492,34 @@ function Picker({ house, show, status: opening, asked }: Props) {
                   ? `${stadium ? `${about.where(near)}, ${rupees.format(near.price)}. ` : ""}${stadium ? "Drag to look around." : "Drag to move along the rows."} Tap a seat to see the ${sight} from it.`
                   : `Tap any ${stadium ? "stand, then a seat," : "seat"} to see the ${sight} from it. Take up to ${MAX_SEATS}.`}
               </p>
+              {!near && mine.length === 0 && (
+                <form
+                  className="mt-3 border-y border-ink/20 py-3"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    const asked = new FormData(e.currentTarget);
+                    find(Number(asked.get("count")), Number(asked.get("most")) || Infinity);
+                  }}
+                >
+                  <div className="flex gap-3">
+                    <label className="flex-1 text-sm">
+                      Seats together
+                      <select name="count" defaultValue={finder?.count ?? 2} className={SELECT}>
+                        {Array.from({ length: MAX_SEATS }, (_, i) => <option key={i} value={i + 1}>{i + 1}</option>)}
+                      </select>
+                    </label>
+                    <label className="flex-1 text-sm">
+                      Price for each
+                      <select name="most" defaultValue={finder && finder.most < Infinity ? finder.most : ""} className={SELECT}>
+                        <option value="">Any</option>
+                        {prices.slice(0, -1).map((p) => <option key={p} value={p}>Up to {rupees.format(p)}</option>)}
+                      </select>
+                    </label>
+                  </div>
+                  <button type="submit" className={PRIMARY}>Find the best seats</button>
+                  <Notice beaten={beaten} text={notice} />
+                </form>
+              )}
               <ul className="mt-3 flex gap-5 text-sm">
                 {[["Free", stadium ? "" : "bg-velvet"], [stadium ? "Taken" : "Taken, folded up", "bg-neutral-700"], ["Yours", "bg-ivory outline-1 outline-ink/40"]].map(([k, c]) => (
                   <li key={k} className="flex items-center gap-1.5">
@@ -498,7 +551,7 @@ function Picker({ house, show, status: opening, asked }: Props) {
           )}
           {mine.length === 0 && (
             <>
-              <Notice beaten={beaten} text={notice} />
+              {(seated || near) && <Notice beaten={beaten} text={notice} />}
               {demo}
             </>
           )}
@@ -569,6 +622,7 @@ function Trailer({ video, film, covered, angle, onClose }: { video: string; film
 }
 
 const BACK = "absolute bottom-3 left-3 min-h-11 bg-black/75 px-4 text-base text-white hover:bg-black md:bottom-6 md:left-6";
+const SELECT = "mt-1 block min-h-11 w-full border-b-2 border-ink bg-white/40 px-2 text-base font-semibold";
 const PRIMARY = "mt-3 min-h-12 w-full bg-ink px-4 text-lg font-semibold text-white hover:bg-black disabled:opacity-70";
 
 function Notice({ beaten, text }: { beaten: string[]; text: string }) {
