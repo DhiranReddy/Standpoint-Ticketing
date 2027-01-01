@@ -1,4 +1,4 @@
-# GitHub emails you when a run fails. Three times a day, so the free site can still sleep in between.
+# GitHub emails you when a run fails. Three times a day, so the free API can still sleep in between.
 name: Site is up
 on:
   schedule:
@@ -12,11 +12,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      # A sleeping site takes a minute or two, so it gets five before this counts as down.
+      # A sleeping API takes a minute or two, so it gets five before this counts as down.
       - name: The city page lists shows, which needs the site, the API and the database
         run: |
           for try in $(seq 15); do
-            page=$(curl -sSL --max-time 60 https://standpoint-tickets.onrender.com/in/bengaluru) || page=
+            page=$(curl -sSL --max-time 60 https://tickets.dhiranreddy.cyou/in/bengaluru) || page=
             if grep -q 'href="/show/' <<< "$page"; then echo "Up on try $try"; exit 0; fi
             sleep 20
           done

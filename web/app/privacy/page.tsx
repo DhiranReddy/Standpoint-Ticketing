@@ -40,7 +40,7 @@ export default async function Privacy({ searchParams }: PageProps<"/privacy">) {
             <li><strong>Razorpay</strong>, if you press Pay. It gets your name and email, and what you type in its box. Payments here are tests, so use a test card and never a real one.</li>
             <li><strong>Resend</strong>, which delivers an email when you book and when you cancel. It gets your address and what the email says: the show, seats, time and price, but no entry codes. There are no other emails.</li>
             <li><strong>YouTube</strong>, if you play a trailer. It loads only when you ask, from YouTube&apos;s address that sets fewer cookies.</li>
-            <li><strong>Render</strong>, which runs the site in Singapore, and sees your internet address as any host does.</li>
+            <li><strong>Vercel and Render</strong>, which run the site and its ticket office in Singapore, and see your internet address as any host does.</li>
             <li><strong>Neon</strong>, which keeps the database in Singapore.</li>
             <li><strong>Door staff</strong>, who see the name, show and seat when they scan your ticket.</li>
           </ul>

@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <a href="https://standpoint-tickets.onrender.com"><b>Live site</b></a> ·
+  <a href="https://tickets.dhiranreddy.cyou"><b>Live site</b></a> ·
   <a href="docs/media/demo.mp4"><b>Demo video</b></a> ·
   <a href="docs/rush.md">The 5,000-buyer test</a> ·
   <a href="docs/grounds.md">How the grounds were measured</a> ·
@@ -28,13 +28,14 @@
   <img alt="FastAPI" src="https://img.shields.io/badge/FastAPI-009688?logo=fastapi&logoColor=white">
   <img alt="Postgres" src="https://img.shields.io/badge/Postgres-Neon-4169E1?logo=postgresql&logoColor=white">
   <img alt="Razorpay" src="https://img.shields.io/badge/Razorpay-test_mode-0C2451?logo=razorpay&logoColor=white">
-  <img alt="Render" src="https://img.shields.io/badge/Hosting-Render-46E3B7?logo=render&logoColor=white">
+  <img alt="Render" src="https://img.shields.io/badge/API-Render-46E3B7?logo=render&logoColor=white">
+  <img alt="Vercel" src="https://img.shields.io/badge/Web-Vercel-000?logo=vercel&logoColor=white">
   <a href="LICENSE"><img alt="MIT licence" src="https://img.shields.io/badge/licence-MIT-555"></a>
 </p>
 
 <p align="center">
   <a href="docs/media/demo.mp4"><img src="docs/media/ground.gif" width="900" alt="From a whole cricket ground to one stand, one block and the view from seat C18"></a>
-  <br><sub>From the whole ground to one seat. Click for the two-minute video of a full booking.<br>Recordings use a local copy with made-up films. The live site is on free hosting, so the first visit can take a minute to wake.</sub>
+  <br><sub>From the whole ground to one seat. Click for the two-minute video of a full booking.<br>Recordings use a local copy with made-up films. The live API is on free hosting, so the first visit can take a minute to wake it.</sub>
 </p>
 
 ---
@@ -223,7 +224,7 @@ Accounts live in a separate [auth service](https://github.com/DhiranReddy/auth-s
 ```bash
 curl -X POST https://auth.dhiranreddy.cyou/admin/projects \
   -H "X-Admin-Key: $ADMIN_API_KEY" -H "Content-Type: application/json" \
-  -d '{"id":"standpoint","name":"Standpoint","redirect_urls":["http://localhost:3000/api/auth/callback","https://standpoint-tickets.onrender.com/api/auth/callback"]}'
+  -d '{"id":"standpoint","name":"Standpoint","redirect_urls":["http://localhost:3000/api/auth/callback","https://tickets.dhiranreddy.cyou/api/auth/callback"]}'
 ```
 
 The addresses are where Google and GitHub sign-in may come back to, so list every address the site runs at. To use your own copy of the service, set `AUTH_URL` and `AUTH_PROJECT` for the API. Until the project is registered you can look around, but not sign in.
@@ -266,7 +267,7 @@ psql standpoint -c "UPDATE users SET staff = true WHERE email = 'you@example.com
 
 ### Tests
 
-GitHub runs all of these on every push, and Render only puts a change live once they pass. To run them yourself:
+GitHub runs all of these on every push, and a change only goes live once they pass. To run them yourself:
 
 ```bash
 cd web && npm test
@@ -288,15 +289,16 @@ With Docker's database instead, make it with `docker compose exec db createdb -U
 
 ## Put it online
 
-[render.yaml](render.yaml) describes the site and the API for [Render](https://render.com). The database is on [Neon](https://neon.com). All of it runs on free plans.
+The site is on [Vercel](https://vercel.com), the API on [Render](https://render.com), described in [render.yaml](render.yaml), and the database on [Neon](https://neon.com). All of it runs on free plans, and all of it is in Singapore.
 
-1. Make a Neon project in Singapore, next to the site, and copy its connection string with connection pooling off: the API keeps its own pool.
+1. Make a Neon project in Singapore, next to the API, and copy its connection string with connection pooling off: the API keeps its own pool.
 2. Fork this repository, then in Render choose New, then Blueprint, and pick your fork.
-3. Render asks for `DATABASE_URL`, which is that connection string, and five keys. The keys are optional: `TMDB_API_KEY` for real films, the three `RAZORPAY_` ones for test payments, and `RESEND_API_KEY` for [emails](#emails). Without them the films are made up, nobody can pay and no emails go out. To send from your own domain, add `MAIL_FROM` too.
-4. Register your site's address with the auth service, as in [Signing in](#signing-in). Without that nobody can sign in.
-5. For payments, you can add a webhook in Razorpay's test mode to `https://<your site>/api/razorpay/webhook`, as in [Paying](#paying).
+3. Render asks for `DATABASE_URL`, which is that connection string, `SITE_URL`, which is the address the site will have, and five keys. The keys are optional: `TMDB_API_KEY` for real films, the three `RAZORPAY_` ones for test payments, and `RESEND_API_KEY` for [emails](#emails). Without them the films are made up, nobody can pay and no emails go out. To send from your own domain, add `MAIL_FROM` too.
+4. In Vercel, import the same fork with `web` as its root directory, and set `API_URL` to the API's address on Render. To hold changes back until the tests pass, add the GitHub checks under Deployment Checks.
+5. Register your site's address with the auth service, as in [Signing in](#signing-in). Without that nobody can sign in.
+6. For payments, you can add a webhook in Razorpay's test mode to `https://<your site>/api/razorpay/webhook`, as in [Paying](#paying).
 
-Free plans have limits: the site and the API each sleep after 15 quiet minutes and take a minute or two to wake. Pages wait for it, then keep trying. [A check](.github/workflows/watch.yml) looks at the live site three times a day, and GitHub emails you if it finds no shows. Errors in people's browsers go to the site's log on Render. Neon's sleeps too, and wakes by itself.
+Free plans have limits: the API sleeps after 15 quiet minutes and takes a minute or two to wake. Pages wait for it, then keep trying. [A check](.github/workflows/watch.yml) looks at the live site three times a day, and GitHub emails you if it finds no shows. Errors in people's browsers go to the site's log on Vercel, which the free plan keeps for an hour. Neon sleeps too, and wakes by itself.
 
 ## How a seat is never sold twice
 

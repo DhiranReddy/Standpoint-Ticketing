@@ -1,5 +1,5 @@
-# The whole site on Render. In the dashboard choose New, then Blueprint, and point it at this repository.
-# Free plans: the site and API sleep after 15 quiet minutes. The database is on Neon, because Render deletes a free one after 30 days.
+# The API on Render. In the dashboard choose New, then Blueprint, and point it at this repository.
+# On the free plan it sleeps after 15 quiet minutes. The site is on Vercel, and the database on Neon, because Render deletes a free one after 30 days.
 services:
   - type: web
     name: standpoint-api
@@ -22,7 +22,8 @@ services:
       - { key: TICKET_SECRET, generateValue: true }
       # A tenth of a processor, so fewer people choose at once than on a real server.
       - { key: ROOM, value: "50" }
-      - { key: SITE_URL, fromService: { name: standpoint-tickets, type: web, envVarKey: RENDER_EXTERNAL_URL } }
+      # Type this in the dashboard: the site's own address, such as https://tickets.example.com. Sign-ins, emails and ticket codes lead there.
+      - { key: SITE_URL, sync: false }
       # Sign-in uses https://auth.dhiranreddy.cyou unless AUTH_URL says otherwise. The site's address must be registered there: see the README.
       # Type these in the dashboard. Without them you get made-up films, and Pay says payments aren't set up.
       - { key: TMDB_API_KEY, sync: false }
@@ -31,18 +32,3 @@ services:
       - { key: RAZORPAY_WEBHOOK_SECRET, sync: false }
       # Without this no emails are sent. MAIL_FROM changes who they come from.
       - { key: RESEND_API_KEY, sync: false }
-
-  - type: web
-    name: standpoint-tickets
-    runtime: node
-    plan: free
-    region: singapore
-    rootDir: web
-    buildCommand: npm ci --include=dev && npm run build
-    startCommand: npm start
-    autoDeployTrigger: checksPass
-    healthCheckPath: /favicon.ico
-    envVars:
-      - { key: NODE_VERSION, value: "22" }
-      # Read while building: the site passes /api on to this address.
-      - { key: API_URL, fromService: { name: standpoint-api, type: web, envVarKey: RENDER_EXTERNAL_URL } }

@@ -1,7 +1,8 @@
 import type { Kind } from "./api";
 
 /** Where the site is, for the few places that need a whole address. */
-export const SITE = process.env.RENDER_EXTERNAL_URL ?? "http://localhost:3000";
+const vercel = process.env.VERCEL_PROJECT_PRODUCTION_URL;
+export const SITE = vercel ? `https://${vercel}` : (process.env.RENDER_EXTERNAL_URL ?? "http://localhost:3000");
 export const KINDS: Record<Kind, string> = { movie: "Films", cricket: "Cricket", football: "Football", racing: "Formula 1" };
 
 export const listPath = (city: string, kind: Kind) => `/in/${city}${kind === "movie" ? "" : `?kind=${kind}`}`;
