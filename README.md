@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <a href="https://tickets.dhiranreddy.cyou"><b>Live site</b></a> ·
+  <a href="https://standpoint-tickets.onrender.com"><b>Live site</b></a> ·
   <a href="docs/media/demo.mp4"><b>Demo video</b></a> ·
   <a href="docs/rush.md">The 5,000-buyer test</a> ·
   <a href="docs/grounds.md">How the grounds were measured</a> ·
