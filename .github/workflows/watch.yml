@@ -16,7 +16,7 @@ jobs:
       - name: The city page lists shows, which needs the site, the API and the database
         run: |
           for try in $(seq 15); do
-            page=$(curl -sSL --max-time 60 https://standpoint-tickets.onrender.com/in/bengaluru) || page=
+            page=$(curl -sSL --max-time 60 https://tickets.dhiranreddy.cyou/in/bengaluru) || page=
             if grep -q 'href="/show/' <<< "$page"; then echo "Up on try $try"; exit 0; fi
             sleep 20
           done
