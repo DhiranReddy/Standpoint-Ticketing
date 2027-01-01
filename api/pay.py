@@ -64,6 +64,11 @@ def payment(payment_id: str) -> dict:
     return call(f"payments/{payment_id}")
 
 
+def payments_for(razorpay_order: str) -> list[dict]:
+    """Every try at paying for an order, whether or not it worked."""
+    return call(f"orders/{razorpay_order}/payments")["items"]
+
+
 def matches(secret: str, body: bytes, signature: str) -> bool:
     want = hmac.new(secret.encode(), body, hashlib.sha256).hexdigest()
     return bool(secret) and hmac.compare_digest(want.encode(), signature.encode())

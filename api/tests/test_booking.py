@@ -306,6 +306,73 @@ def test_payments_for_something_else_are_ignored(api):
     assert webhook(api, "order_elsewhere", 100).status_code == 200
 
 
+# ---- Payments nobody told us about ------------------------------------------
+
+def lost(razorpay, razorpay_order, *states, rupees=280):
+    """Payments Razorpay took for this order, though its webhook and the buyer's browser both stayed silent."""
+    razorpay.payments[f"orders/{razorpay_order}/payments"] = {"items": [
+        {"id": f"pay_0000000{i}", "order_id": razorpay_order, "amount": rupees * 100, "currency": "INR", "status": s} for i, s in enumerate(states, 1)]}
+
+
+def test_a_payment_nobody_told_us_about_is_found(api, show, razorpay):
+    a = buyer()
+    o = hold(api, show, a, "H11").json()
+    rz = start_paying(api, a, o["id"])
+    lost(razorpay, rz, "failed", "authorized")
+    main.find_payments()
+    assert state(api, a, o["id"]) == "held", "nothing was taken yet"
+    lost(razorpay, rz, "failed", "captured")
+    lapse()
+    main.find_payments()
+    main.find_payments()
+    assert state(api, a, o["id"]) == "paid" and taken(api, show, a) == {"H11"}
+    assert len(api.get(f"/api/orders/{o['id']}", headers=a).json()["tickets"]) == 1
+
+
+def test_a_found_payment_is_refunded_if_the_seat_is_gone(api, show, razorpay):
+    a, b = buyer(1), buyer(2)
+    o = hold(api, show, a, "H11").json()
+    lost(razorpay, start_paying(api, a, o["id"]), "captured")
+    lapse()
+    hold(api, show, b, "H11")
+    main.find_payments()
+    assert state(api, a, o["id"]) == "refunded" and razorpay[-1] == "payments/pay_00000001/refund"
+
+
+def test_one_order_razorpay_cant_find_doesnt_stop_the_rest(api, show, razorpay, monkeypatch):
+    a, b = buyer(1), buyer(2)
+    first, second = hold(api, show, a, "H11").json(), hold(api, show, b, "H12").json()
+    lost(razorpay, start_paying(api, a, first["id"]), "captured")
+    bad, ok = start_paying(api, b, second["id"]), pay.call
+
+    def call(path, *a, **k):
+        if bad in path:
+            raise pay.Unreachable("no such order")
+        return ok(path, *a, **k)
+
+    monkeypatch.setattr(pay, "call", call)
+    main.find_payments()
+    assert state(api, a, first["id"]) == "paid" and state(api, b, second["id"]) == "held"
+
+
+def test_an_unpaid_order_is_asked_about_until_an_hour_has_passed(api, show, razorpay, monkeypatch):
+    a, asked, ok = buyer(), [], pay.call
+    monkeypatch.setattr(pay, "call", lambda path, *a, **k: asked.append(path) or ok(path, *a, **k))
+    hold(api, show, buyer(1), "H1")
+    o = hold(api, show, a, "H11").json()
+    lost(razorpay, start_paying(api, a, o["id"]))
+    asked.clear()
+    main.find_payments()
+    main.find_payments()
+    assert len(asked) == 2, "and never about an order whose buyer didn't press Pay"
+    with main.pool.connection() as db:
+        db.execute("UPDATE orders SET created_at = created_at - interval '2 days', checked_at = checked_at - interval '2 days'")
+    # The site was asleep all that time, so it still owes this order one last look.
+    main.find_payments()
+    main.find_payments()
+    assert len(asked) == 3
+
+
 # ---- Cancelling ------------------------------------------------------------
 
 def starts_in(show, minutes):

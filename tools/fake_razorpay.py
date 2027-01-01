@@ -51,6 +51,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.answer(CHECKOUT, "text/javascript")
         if (payment := self.path.removeprefix("/v1/payments/")) in payments:
             return self.answer(payments[payment])
+        if found := re.fullmatch(r"/v1/orders/(\w+)/payments", self.path):
+            return self.answer({"items": [p for p in payments.values() if p["order_id"] == found[1]]})
         self.answer({}, code=404)
 
     def do_POST(self):

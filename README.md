@@ -156,7 +156,7 @@ To use Razorpay itself:
 2. Put `RAZORPAY_KEY_ID` and `RAZORPAY_KEY_SECRET` in the `.env` file beside `compose.yaml`, and restart the API.
 3. Book a seat, and pay with one of [Razorpay's test cards](https://razorpay.com/docs/payments/payments/test-card-details/).
 
-That is enough on your own machine. Once the site is online, also add a webhook to `https://<your site>/api/razorpay/webhook` for `payment.captured` and `order.paid`, and set its secret as `RAZORPAY_WEBHOOK_SECRET`. It catches payments from people who close the page before it hears back.
+That is enough on your own machine. Once the site is online, also add a webhook to `https://<your site>/api/razorpay/webhook` for `payment.captured` and `order.paid`, and set its secret as `RAZORPAY_WEBHOOK_SECRET`. It tells the site at once when somebody pays and closes the page. Without it, the API asks Razorpay about unfinished orders every minute, for an hour.
 
 Live keys are refused.
 
@@ -190,7 +190,7 @@ With Docker's database instead, make it with `docker compose exec db createdb -U
 1. Fork this repository, then in Render choose New, then Blueprint, and pick your fork.
 2. Render asks for four keys. All are optional: `TMDB_API_KEY` for real films, and the three `RAZORPAY_` ones for test payments. Without them the films are made up and nobody can pay.
 3. Register your site's address with the auth service, as in [Signing in](#signing-in). Without that nobody can sign in.
-4. For payments, add a webhook in Razorpay's test mode to `https://<your site>/api/razorpay/webhook`, as in [Paying](#paying).
+4. For payments, you can add a webhook in Razorpay's test mode to `https://<your site>/api/razorpay/webhook`, as in [Paying](#paying).
 
 Free plans have limits: the site and the API each sleep after 15 quiet minutes and take about a minute to wake, and [the free database expires after 30 days](https://render.com/docs/free).
 

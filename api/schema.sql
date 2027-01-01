@@ -88,6 +88,8 @@ CREATE TABLE IF NOT EXISTS orders (
   razorpay_order text UNIQUE,
   created_at timestamptz NOT NULL DEFAULT now()
 );
+-- When we last asked Razorpay whether an unfinished order was paid after all.
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS checked_at timestamptz;
 CREATE INDEX IF NOT EXISTS orders_user ON orders (user_id, show_id);
 -- One row per seat somebody has. The primary key is what stops a seat being sold twice.
 CREATE TABLE IF NOT EXISTS show_seats (

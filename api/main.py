@@ -88,12 +88,36 @@ def send_refunds():
             pass
 
 
-def keep_refunding():
-    while pay.KEY_ID and not films.stopping.wait(300):
+def find_payments():
+    """Asks Razorpay about orders that look unpaid. The buyer may have paid and closed the page before we heard.
+
+    Each is asked about until an hour after it was made, and once more after that if the site was asleep. Newest first.
+    """
+    # ponytail: 100 a minute, one at a time. Set up the webhook too if a sale ever leaves more than that unfinished.
+    with pool.connection() as db:
+        unsure = db.execute("""SELECT id, razorpay_order FROM orders WHERE razorpay_order IS NOT NULL AND state IN ('held', 'released')
+                               AND created_at > now() - interval '7 days' AND (checked_at IS NULL OR checked_at < created_at + interval '1 hour')
+                               ORDER BY created_at DESC LIMIT 100""").fetchall()
+    for o in unsure:
         try:
+            for payment in pay.payments_for(o["razorpay_order"]):
+                if payment["status"] == "captured":
+                    take(payment)
+        except pay.Unreachable:
+            continue
+        with pool.connection() as db:
+            db.execute("UPDATE orders SET checked_at = now() WHERE id = %s", (o["id"],))
+
+
+def keep_paying_attention():
+    while pay.KEY_ID:
+        try:
+            find_payments()
             send_refunds()
-        except psycopg.Error:
-            logging.getLogger("uvicorn.error").exception("Refunds weren't sent")
+        except Exception:  # Whatever went wrong, the next round must still come.
+            logging.getLogger("uvicorn.error").exception("Payments weren't checked")
+        if films.stopping.wait(60):
+            return
 
 
 @asynccontextmanager
@@ -106,7 +130,7 @@ async def lifespan(_: FastAPI):
         db.execute(Path(__file__).with_name("schema.sql").read_text())
         catalogue.seed(db)
         fill_week(db)
-    Thread(target=keep_refunding, daemon=True).start()
+    Thread(target=keep_paying_attention, daemon=True).start()
     yield
     films.stopping.set()
     pool.close()
