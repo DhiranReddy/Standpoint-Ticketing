@@ -22,7 +22,7 @@ export type Show = {
 export type Order = { id: string; seats: string[]; amount: number; state: "held" | "expired" | "released" | "paid" | "refund_due" | "refunded"; expires_in: number };
 export type SeatStatus = { taken: string[]; order: Order | null };
 export type Bought = Order & {
-  title: string; event: string; starts_at: string; venue: string; venue_local: string | null; area: string; lang: string; model: string | null;
+  title: string; event: string; starts_at: string; venue: string; venue_local: string | null; area: string; lang: string; model: string | null; kind: Kind; minutes: number | null;
   tickets: { seat: string; token: string; used_at: string | null }[];
   /** The last moment it can be cancelled, or null if it can't be. */
   cancel_until: string | null;

@@ -451,7 +451,7 @@ export function frame(s: Stadium, stand: Stand, wide: number, block?: number): {
 }
 
 /** A Twenty20 takes about three hours and twenty minutes; football and a race take two. */
-const LASTS = { cricket: 200, football: 115, racing: 115 };
+export const LASTS = { cricket: 200, football: 115, racing: 115 };
 const clock = new Intl.DateTimeFormat("en-IN", { hour: "numeric", minute: "2-digit", hour12: true, timeZone: "Asia/Kolkata" });
 
 export function shadeFor(seat: StadiumSeat, s: Stadium, start: Date): string {

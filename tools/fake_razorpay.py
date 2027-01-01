@@ -6,13 +6,15 @@ Run it, then start the API with the settings it prints.
 import hashlib
 import hmac
 import json
+import os
 import re
 import secrets
 import urllib.error
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-PORT, SECRET, KEY_SECRET, WEBHOOK = 8011, "local-webhook-secret", "local-key-secret", "http://localhost:8010/api/razorpay/webhook"
+PORT, SECRET, KEY_SECRET = int(os.environ.get("PORT", 8011)), "local-webhook-secret", "local-key-secret"
+SITE, WEBHOOK = os.environ.get("SITE", "http://localhost:3000"), os.environ.get("API", "http://localhost:8010") + "/api/razorpay/webhook"
 HERE = f"http://localhost:{PORT}"
 orders: dict[str, int] = {}
 payments: dict[str, dict] = {}
@@ -42,7 +44,7 @@ class Handler(BaseHTTPRequestHandler):
         data = body.encode() if isinstance(body, str) else json.dumps(body).encode()
         self.send_response(code)
         self.send_header("Content-Type", kind)
-        self.send_header("Access-Control-Allow-Origin", "http://localhost:3000")
+        self.send_header("Access-Control-Allow-Origin", SITE)
         self.end_headers()
         self.wfile.write(data)
 

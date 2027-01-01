@@ -445,7 +445,7 @@ def hold(show_id: int, ask: Ask, db: Db, user: Member):
 @app.get("/api/orders")
 def orders(db: Db, user: Member):
     rows = db.execute(
-        """SELECT o.*, e.title, e.slug AS event, s.starts_at, v.name AS venue, v.local_name AS venue_local, v.area, coalesce(s.model, v.model) AS model, c.lang
+        """SELECT o.*, e.title, e.slug AS event, e.kind, e.minutes, s.starts_at, v.name AS venue, v.local_name AS venue_local, v.area, coalesce(s.model, v.model) AS model, c.lang
            FROM orders o JOIN shows s ON s.id = o.show_id JOIN venues v ON v.slug = s.venue JOIN cities c ON c.slug = v.city JOIN events e ON e.slug = s.event
            WHERE o.user_id = %s AND o.state IN ('paid', 'refund_due', 'refunded') ORDER BY s.starts_at < now(), abs(extract(epoch FROM s.starts_at - now()))""",
         (user["id"],)).fetchall()
@@ -453,7 +453,7 @@ def orders(db: Db, user: Member):
     for o in rows:
         tickets, until = ticket_list(db, o["id"]), o["starts_at"] - booking.CANCEL
         can = o["state"] == "paid" and until > datetime.now(until.tzinfo) and not any(t["used_at"] for t in tickets)
-        out.append(as_order(o) | {k: o[k] for k in ("title", "event", "starts_at", "venue", "venue_local", "area", "lang", "model")} | {
+        out.append(as_order(o) | {k: o[k] for k in ("title", "event", "kind", "minutes", "starts_at", "venue", "venue_local", "area", "lang", "model")} | {
             "tickets": tickets, "cancel_until": until if can else None,
             # An order refunded because its payment came too late never had tickets.
             "cancelled": o["state"] != "paid" and bool(tickets)})

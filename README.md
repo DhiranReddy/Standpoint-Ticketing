@@ -68,9 +68,11 @@ Standpoint is a seat-booking platform for Indian venues: cinemas, cricket and fo
 - Films in several cinemas first, the rest in a short list, with a search and a cinema filter
 - A privacy page in plain words, where you can delete your account
 - Showtimes by cinema and day, each opening the hall with that film on its screen
-- Hold up to ten seats for five minutes, all or none, with a clock that shows what's left
+- Hold up to ten seats for five minutes, all or none, with a clock that shows what's left. Five holds an hour without paying is the limit, so nobody can keep seats off sale
+- Share a link to the seats you're looking at
 - Pay through Razorpay's test mode, then get a signed QR ticket for each seat that works once at the door
 - Cancel a booking up to two hours before the start for a full refund, and its seats go straight back on sale
+- Add a booking to your calendar
 - Seats other people take fold up while you watch
 - When a sale is busy, a waiting line in arrival order that shows your number
 - With a free TMDB key: every film TMDB lists in Indian theatres now, with each city's own language first and a language filter, their pictures on the hall's screen, and their trailers from your seat
@@ -180,6 +182,13 @@ cd web && npm test
 ```bash
 createdb standpoint_test
 DATABASE_URL=postgresql://localhost:5432/standpoint_test api/.venv/bin/pytest api
+```
+
+One more test makes a whole booking in Chrome: sign in, find seats, hold, pay, get tickets, cancel. It starts the site and the API itself, with stand-ins for the auth service and Razorpay.
+
+```bash
+createdb standpoint_e2e
+cd web && npm run test:booking
 ```
 
 With Docker's database instead, make it with `docker compose exec db createdb -U standpoint standpoint_test` and use `postgresql://standpoint:standpoint@localhost:5433/standpoint_test`.

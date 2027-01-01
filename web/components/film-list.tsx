@@ -12,6 +12,10 @@ import Tapped from "./tapped";
 const LANG: Record<string, string> = { Kannada: "kn", Tamil: "ta", Hindi: "hi", Telugu: "te" };
 /** Cinemas shown under a film, and films in the short list, before asking for the rest. */
 const SOME = 3, FEW = 12;
+/** Full-size films on a phone, where each takes most of the screen. */
+const BIG = 6;
+
+const MORE = "mt-6 min-h-12 bg-blank px-5 text-lg font-bold text-ink outline-offset-2 hover:bg-gold focus-visible:outline-2 focus-visible:outline-white";
 
 const facts = (f: Listed) => [f.language, f.genre?.toLowerCase(), f.certificate, f.minutes && length(f.minutes)].filter(Boolean).join(", ");
 
@@ -19,6 +23,7 @@ export default function FilmList({ films }: { films: Listed[] }) {
   const asked = useSearchParams();
   const [typed, setTyped] = useState(asked?.get("film") ?? "");
   const [cinema, setCinema] = useState(asked?.get("cinema") ?? "");
+  const [allBig, setAllBig] = useState(false);
   const [all, setAll] = useState(false);
   const { main, rest } = split(films);
   const lead = narrow(main, typed, cinema);
@@ -54,13 +59,14 @@ export default function FilmList({ films }: { films: Listed[] }) {
           <button type="button" className="min-h-11 underline underline-offset-4" onClick={() => look("", "")}>See them all</button>
         </p>
       )}
-      <ul>{lead.map((f, i) => <li key={f.slug}><Film film={f} first={i === 0} /></li>)}</ul>
+      <ul>{lead.map((f, i) => <li key={f.slug} className={i >= BIG && !allBig && !looking ? "max-md:hidden" : ""}><Film film={f} first={i === 0} /></li>)}</ul>
+      {lead.length > BIG && !allBig && !looking && <button type="button" onClick={() => setAllBig(true)} className={`${MORE} md:hidden`}>Show {lead.length - BIG} more films</button>}
       {more.length > 0 && (
         <section aria-labelledby="also" className={lead.length ? "mt-12" : "mt-8"}>
           <h2 id="also" className="text-3xl font-bold [font-stretch:80%] md:text-5xl">Also showing</h2>
           <ul className="mt-4 md:columns-2 md:gap-x-10">{shown.map((f) => <li key={f.slug} className="break-inside-avoid"><Short film={f} /></li>)}</ul>
           {shown.length < more.length && (
-            <button type="button" onClick={() => setAll(true)} className="mt-6 min-h-12 bg-blank px-5 text-lg font-bold text-ink outline-offset-2 hover:bg-gold focus-visible:outline-2 focus-visible:outline-white">Show {more.length - shown.length} more films</button>
+            <button type="button" onClick={() => setAll(true)} className={MORE}>Show {more.length - shown.length} more films</button>
           )}
         </section>
       )}

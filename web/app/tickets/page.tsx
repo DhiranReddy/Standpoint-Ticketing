@@ -31,6 +31,7 @@ export default async function Tickets() {
   const user = await getUser();
   if (!user) redirect("/?next=/tickets");
   const [orders, city] = await Promise.all([getOrders(), getCity()]);
+  const now = new Date();
   return (
     <>
       <TopBar user={user} city={city} here="/tickets" />
@@ -44,6 +45,7 @@ export default async function Tickets() {
             {o.state === "paid" ? (
               <>
                 <ul className="mt-5 flex flex-wrap gap-5">{o.tickets.map((t) => <li key={t.seat} className="w-full max-w-72"><Ticket order={o} ticket={t} /></li>)}</ul>
+                {new Date(o.starts_at) > now && <a href={`/tickets/${o.id}/calendar`} download className="mt-4 flex min-h-11 w-fit items-center underline underline-offset-4">Add to calendar</a>}
                 {o.cancel_until && <CancelBooking order={o.id} title={o.title} seats={o.seats.map((s) => describe(o.model, s).big)} amount={o.amount} until={o.cancel_until} />}
               </>
             ) : (

@@ -318,6 +318,18 @@ function Picker({ house, show, status: opening, asked }: Props) {
     else setChoice(picked);
     await refresh();
   });
+  const [sent, setSent] = useState("");
+  /** The phone's own share sheet, or a copied link where there isn't one. */
+  const share = async () => {
+    const url = `${location.origin}/show/${show.id}?seats=${picked.join()}`;
+    try {
+      if (navigator.share) await navigator.share({ title: show.film, text: `${picked.join(", ")} for ${show.film}`, url });
+      else {
+        await navigator.clipboard.writeText(url);
+        setSent(picked.join());
+      }
+    } catch {} // They closed it, or the browser said no.
+  };
   const letGo = () => act(async () => {
     const r = await fetch(`/api/orders/${order!.id}`, { method: "DELETE" });
     if (r.ok) holding.current = undefined;
@@ -599,6 +611,7 @@ function Picker({ house, show, status: opening, asked }: Props) {
               </>
             )}
             </div>
+            {!order && <button type="button" onClick={share} className="mb-2 min-h-11 font-semibold underline underline-offset-4"><span aria-live="polite">{sent === picked.join() ? "Link copied" : `Share ${mine.length === 1 ? "this seat" : "these seats"}`}</span></button>}
             {demo}
           </section>
         )}
