@@ -597,3 +597,41 @@ def test_the_seat_list_is_shared_for_a_moment_but_your_own_seats_are_always_righ
     assert api.get(f"/api/shows/{show}/seats", headers=second).json()["order"]["seats"] == ["A2"]
     monkeypatch.setattr(main, "FRESH", 0)
     assert taken(api, show, third) == {"A1", "A2"}
+
+
+def test_nobody_keeps_seats_for_ever_by_holding_them_again_and_again(api, show):
+    asha, ravi = buyer(1), buyer(2)
+    for _ in range(main.booking.MAX_HOLDS):
+        assert hold(api, show, asha, "A1").status_code == 201
+        # Asking again for seats you already hold isn't another go.
+        assert hold(api, show, asha, "A1").status_code == 201
+        lapse()
+    r = hold(api, show, asha, "A1")
+    assert r.status_code == 409 and re.search(r"Try again after \d+:\d\d [ap]m", r.json()["detail"])
+    # In any show, but only for the person who did it.
+    with main.pool.connection() as db:
+        other = db.execute("SELECT s.id FROM shows s JOIN venues v ON v.slug = s.venue WHERE v.model = 'cinema' AND s.model IS NULL AND s.starts_at > now() + interval '1 hour' AND s.id <> %s LIMIT 1", (show,)).fetchone()["id"]
+    assert hold(api, other, asha, "A1").status_code == 409
+    assert hold(api, show, ravi, "A1").status_code == 201
+    # An hour later they may try again.
+    with main.pool.connection() as db:
+        db.execute("UPDATE orders SET created_at = created_at - interval '1 hour'")
+    assert hold(api, show, asha, "A2").status_code == 201
+
+
+def test_refused_swap_keeps_the_seats_you_had(api, show):
+    who = buyer()
+    for n in range(main.booking.MAX_HOLDS):
+        assert hold(api, show, who, f"B{n + 1}").status_code == 201
+    assert hold(api, show, who, "C1").status_code == 409
+    assert taken(api, show) == {f"B{main.booking.MAX_HOLDS}"}
+
+
+def test_paying_gives_you_your_goes_back(api, show):
+    who = buyer()
+    for n in range(main.booking.MAX_HOLDS + 1):
+        order = hold(api, show, who, f"D{n + 1}")
+        assert order.status_code == 201
+        with main.pool.connection() as db:
+            db.execute("UPDATE orders SET state = 'paid' WHERE id = %s", (order.json()["id"],))
+            db.execute("UPDATE show_seats SET held_until = NULL WHERE order_id = %s", (order.json()["id"],))

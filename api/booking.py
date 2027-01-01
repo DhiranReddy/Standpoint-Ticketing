@@ -11,9 +11,12 @@ from datetime import timedelta
 import psycopg
 
 import line
+from catalogue import IST
 
 HOLD = timedelta(minutes=5)
 MAX_SEATS = 10
+# Holds somebody may take in an hour without paying, in all shows together. Otherwise they could keep seats for ever by holding them again.
+MAX_HOLDS = 5
 # How long before the start a booking can still be cancelled.
 CANCEL = timedelta(hours=2)
 # Seats that were gone before anyone here came, so a new show isn't empty. PRESOLD=0 turns them off.
@@ -82,6 +85,11 @@ def hold(db, user_id: int, show_id: int, seats: list[str], amount: int):
     old = live_hold(db, user_id, show_id)
     if old and set(old["seats"]) == set(seats):
         return old
+    tries = db.execute("SELECT created_at FROM orders WHERE user_id = %s AND state IN ('held', 'released') AND created_at > now() - interval '1 hour' ORDER BY created_at DESC OFFSET %s LIMIT 1",
+                       (user_id, MAX_HOLDS - 1)).fetchone()
+    if tries:
+        again = (tries["created_at"] + timedelta(hours=1, minutes=1)).astimezone(IST)
+        raise Refused(f"You've held seats {MAX_HOLDS} times in the last hour without paying, and others want a chance. Try again after {again:%I:%M} {again:%p}.".replace("after 0", "after ").replace("AM.", "am.").replace("PM.", "pm."))
     if old:
         # Swapping: lock everything involved in order before letting go of anything.
         db.execute("SELECT 1 FROM show_seats WHERE show_id = %s AND seat = ANY(%s) ORDER BY seat FOR UPDATE", (show_id, seats + old["seats"]))
