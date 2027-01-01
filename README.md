@@ -1,16 +1,58 @@
-# Standpoint
+<p align="center">
+  <img src="docs/media/mark.svg" width="72" alt="Standpoint logo: a seat, and everything you see from it">
+</p>
 
-[![Tests](https://github.com/DhiranReddy/Standpoint-Ticketing/actions/workflows/tests.yml/badge.svg)](https://github.com/DhiranReddy/Standpoint-Ticketing/actions/workflows/tests.yml)
+<h1 align="center">Standpoint</h1>
 
-See the view from your seat before you book it.
+<p align="center">
+  <b>See the view from your seat before you book it, from a booking engine that never sells a seat twice.</b>
+</p>
 
-Standpoint is a seat-booking platform for Indian venues: cinemas, cricket and football stadiums, and a Formula 1 circuit. You sit in any seat in 3D, compare a few, and pick. The booking engine behind it has one job: never sell the same seat twice, even when thousands of people want it at once.
+<p align="center">
+  <a href="https://standpoint-tickets.onrender.com"><b>Live site</b></a> ·
+  <a href="docs/media/demo.mp4"><b>Demo video</b></a> ·
+  <a href="docs/rush.md">The 5,000-buyer test</a> ·
+  <a href="docs/grounds.md">How the grounds were measured</a> ·
+  <a href="docs/design.md">Design</a> ·
+  <a href="#run-it">Run it</a> ·
+  <a href="#put-it-online">Deployment</a>
+</p>
 
-[![From the whole ground to one seat](docs/images/demo.gif)](docs/demo.mp4)
+<p align="center">
+  <a href="https://github.com/DhiranReddy/Standpoint-Ticketing/actions/workflows/tests.yml"><img alt="Tests" src="https://github.com/DhiranReddy/Standpoint-Ticketing/actions/workflows/tests.yml/badge.svg"></a>
+  <img alt="Next.js" src="https://img.shields.io/badge/Next.js_16-000?logo=nextdotjs&logoColor=white">
+  <img alt="React" src="https://img.shields.io/badge/React_19-149ECA?logo=react&logoColor=white">
+  <img alt="three.js" src="https://img.shields.io/badge/three.js-000?logo=threedotjs&logoColor=white">
+  <img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-3178C6?logo=typescript&logoColor=white">
+  <img alt="Python" src="https://img.shields.io/badge/Python_3.13-3776AB?logo=python&logoColor=white">
+  <img alt="FastAPI" src="https://img.shields.io/badge/FastAPI-009688?logo=fastapi&logoColor=white">
+  <img alt="Postgres" src="https://img.shields.io/badge/Postgres-Neon-4169E1?logo=postgresql&logoColor=white">
+  <img alt="Razorpay" src="https://img.shields.io/badge/Razorpay-test_mode-0C2451?logo=razorpay&logoColor=white">
+  <img alt="Render" src="https://img.shields.io/badge/Hosting-Render-46E3B7?logo=render&logoColor=white">
+  <a href="LICENSE"><img alt="MIT licence" src="https://img.shields.io/badge/licence-MIT-555"></a>
+</p>
 
-**[Try it live](https://standpoint-tickets.onrender.com)** (on free hosting, so the first visit can take a minute to wake).
+<p align="center">
+  <a href="docs/media/demo.mp4"><img src="docs/media/ground.gif" width="900" alt="From a whole cricket ground to one stand, one block and the view from seat C18"></a>
+  <br><sub>From the whole ground to one seat. Click for the two-minute video of a full booking.<br>Recordings use a local copy with made-up films. The live site is on free hosting, so the first visit can take a minute to wake.</sub>
+</p>
 
-[Watch a full booking, from signing in to tickets, then a seat at the circuit](docs/demo.mp4) (two minutes).
+---
+
+## What Standpoint is
+
+Booking sites show you a grid of squares and hope for the best. Standpoint is a seat-booking
+platform for Indian venues where you **sit in the seat first**: cinemas, cricket and football
+grounds, and a Formula 1 circuit, all in 3D. Every seat has a view score and a price,
+and outdoors the time the sun leaves it. Compare a few, pay, and get a ticket that works once at the door.
+
+The engine behind it has one job: never sell the same seat twice, even when thousands of
+people want it at once.
+
+> Designed, built, tested and deployed end to end by **Dhiran Reddy**.
+> This repository is the full source: site, API, 3D venues, the tools that made them, tests and CI.
+
+---
 
 ## The test that matters
 
@@ -24,35 +66,65 @@ Standpoint is a seat-booking platform for Indian venues: cinemas, cricket and fo
 
 [How it was run, what broke, and what was fixed](docs/rush.md). It ran on a laptop, not on the free hosting described below, which is far smaller.
 
-## Pictures
+---
 
-![A cricket ground in 3D, with its stands, roofs and streets](docs/images/ground.jpg)
+## Product tour
 
-![One stand up close, before picking a block](docs/images/stand.jpg)
+### Pick a city, then something to watch
 
-![The view from seat C18, with its price, view score and when the sun leaves it](docs/images/ground-seat.jpg)
+<img src="docs/media/browse.gif" width="900" alt="Signing in, choosing a city from railway station boards, and the films on in Bengaluru">
 
-![The best four seats together that are still free, found in one press](docs/images/finder.jpg)
+Seven cities and a Formula 1 circuit, on boards like the ones at their railway stations, each in
+its own script. Every cinema is real, and with a free TMDB key so are the films.
 
-![The ticket, with a QR code that works once at the door](docs/images/ticket.png)
+### Sit in any cinema seat
 
-![A whole Formula 1 circuit, with its stands named](docs/images/circuit.jpg)
+<img src="docs/media/cinema.gif" width="900" alt="Flying from the back of a cinema hall to seat E13 and looking around">
 
-![The pit straight from an upper seat in the main grandstand](docs/images/circuit-seat.jpg)
+Tap a seat to fly to it, then look around. The film plays on the screen and its colours light the
+hall. The ticket says how far away the screen is, how much of your view it fills and what that
+feels like for a whole film.
 
-![The sign-in page, laid out like a ticket](docs/images/welcome.png)
+### Find the best seats together
 
-![Choosing a city from railway station boards](docs/images/cities.png)
+<img src="docs/media/finder.gif" width="900" alt="Asking for four seats together and landing in the best ones that are free">
 
-![Films in Bengaluru with showtimes by cinema](docs/images/films.png)
+Say how many and how much. It finds free seats side by side and scores each group by its
+**worst** view, so one bad seat can't hide among good ones.
 
-![The cinema hall in 3D, with free and taken seats](docs/images/hall.png)
+### Pay, and watch your tickets print
 
-![The view from seat D11 during Kode, with the film lighting the hall](docs/images/seat-view.png)
+<img src="docs/media/machine.gif" width="900" alt="Four tickets printing from a machine, then their entry codes, then a PAID stamp">
 
-![On a phone: signing in, the whole circuit, and the best two seats it found](docs/images/phone.png)
+Your seats are held for five minutes while you pay. Then the ticket machine starts, and the entry
+codes come out only once Razorpay confirms the money. Add it to Google or Apple Calendar from there.
 
-## What works today
+### A whole Formula 1 circuit
+
+<img src="docs/media/circuit.gif" width="900" alt="The Buddh International Circuit, then its main grandstand, then the view from seat K15">
+
+93,010 seats in 16 stands, with cars going round and how much of the track each seat sees.
+
+### All of it on a phone
+
+<table><tr>
+<td width="300"><img src="docs/media/phone.gif" width="300" alt="A booking on a phone, from signing in to a printed ticket"></td>
+<td>The same halls and grounds in 3D, with a seat map that works by keyboard and screen
+reader for devices that can't show them.<br><br>A ground is drawn again only when something
+in it changes, so a still picture costs the battery nothing.<br><br>If a sale is busy, you get a
+number in a waiting line that moves in order of arrival.</td>
+</tr></table>
+
+### Emails that look like the ticket
+
+<img src="docs/media/emails.png" width="900" alt="The booking email and the cancellation email, both laid out like a ticket">
+
+One when you book and one if you cancel. Entry codes are never in them, so a forwarded email
+lets nobody in.
+
+---
+
+## Everything it does
 
 - Three cinema halls of 89, 243 and 396 seats, each generated from [its own config file](web/venues/cinema.ts) and matched to cinemas by type
 - Tap any seat to fly to it, then drag, pinch or use the arrow keys to look around
@@ -83,6 +155,8 @@ Standpoint is a seat-booking platform for Indian venues: cinemas, cricket and fo
 - With a free TMDB key: every film TMDB lists in Indian theatres now, with each city's own language first and a language filter, their pictures on the hall's screen, and their trailers from your seat
 
 Payments are test payments, so no real money moves. The cinemas, grounds and teams are real, and named only to say which is which: none of them has anything to do with this project. Every showtime, fixture and price is made up. The films are real if you add a TMDB key, and made up if you don't. Map data and most cinema names © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors.
+
+---
 
 ## Run it
 
