@@ -10,7 +10,7 @@ Standpoint is a seat-booking platform for Indian venues: cinemas, cricket and fo
 
 **[Try it live](https://standpoint-tickets.onrender.com)** (on free hosting, so the first visit can take a minute to wake).
 
-[Watch a full booking, from sign-up to ticket, then a seat at the circuit](docs/demo.mp4) (100 seconds).
+[Watch a full booking, from signing in to tickets, then a seat at the circuit](docs/demo.mp4) (two minutes).
 
 ## The test that matters
 
@@ -30,7 +30,9 @@ Standpoint is a seat-booking platform for Indian venues: cinemas, cricket and fo
 
 ![One stand up close, before picking a block](docs/images/stand.jpg)
 
-![The view from seat E14, with its price, view score and when the sun leaves it](docs/images/ground-seat.jpg)
+![The view from seat C18, with its price, view score and when the sun leaves it](docs/images/ground-seat.jpg)
+
+![The best four seats together that are still free, found in one press](docs/images/finder.jpg)
 
 ![The ticket, with a QR code that works once at the door](docs/images/ticket.png)
 
@@ -48,7 +50,7 @@ Standpoint is a seat-booking platform for Indian venues: cinemas, cricket and fo
 
 ![The view from seat D11 during Kode, with the film lighting the hall](docs/images/seat-view.png)
 
-![On a phone: signing in, the whole circuit, and the view from a seat](docs/images/phone.png)
+![On a phone: signing in, the whole circuit, and the best two seats it found](docs/images/phone.png)
 
 ## What works today
 

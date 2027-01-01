@@ -70,9 +70,9 @@ function Ticket({ order, ticket }: { order: Bought; ticket: Bought["tickets"][nu
           <span>{order.venue}</span>
           {order.venue_local && <span lang={order.lang} className="shrink-0">{order.venue_local}</span>}
         </p>
-        <div className="mt-4 flex items-end justify-between">
+        <div className="mt-4 flex items-end justify-between gap-3">
           <h3 className="text-7xl leading-[0.8] font-extrabold tracking-tight [font-stretch:75%]">{big}</h3>
-          <p className="text-right leading-tight">{kind}</p>
+          <p className="text-right leading-tight text-balance">{kind}</p>
         </div>
       </div>
       <div className={`stub-top px-5 pt-5 pb-4 ${paper}`}>

@@ -478,9 +478,9 @@ function Picker({ house, show, status: opening, asked }: Props) {
           )}
           {seated ? (
             <>
-              <div className="flex items-end justify-between">
+              <div className="flex items-end justify-between gap-3">
                 <h2 className="text-7xl leading-[0.8] font-extrabold tracking-tight [font-stretch:75%] md:text-8xl">{about.title(seated)}</h2>
-                <p className="text-right leading-tight">
+                <p className="text-right leading-tight text-balance">
                   <span className="block text-2xl font-bold">{rupees.format(seated.price)}</span>
                   {about.where(seated)}
                 </p>
