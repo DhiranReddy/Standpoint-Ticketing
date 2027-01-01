@@ -47,8 +47,8 @@ def account(db, person: dict) -> dict:
         # Accounts from before the auth service. Only a proven email opens one, since anyone can type somebody else's.
         db.execute("""UPDATE users SET auth_id = %(id)s WHERE id = (SELECT min(id) FROM users WHERE email = %(email)s AND auth_id IS NULL)
                       AND NOT EXISTS (SELECT 1 FROM users WHERE auth_id = %(id)s)""", {"id": person["id"], "email": email})
-    return db.execute("""INSERT INTO users (auth_id, name, email) VALUES (%s, %s, %s)
-                         ON CONFLICT (auth_id) DO UPDATE SET name = excluded.name, email = excluded.email RETURNING id, name, email""", (person["id"], name, email)).fetchone()
+    return db.execute("""INSERT INTO users (auth_id, name, email, email_proven) VALUES (%s, %s, %s, %s)
+                         ON CONFLICT (auth_id) DO UPDATE SET name = excluded.name, email = excluded.email, email_proven = excluded.email_proven RETURNING id, name, email""", (person["id"], name, email, person["email_verified"])).fetchone()
 
 
 def token_hash(token: str) -> bytes:

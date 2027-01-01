@@ -23,7 +23,7 @@ export default defineConfig({
     {
       command: `${python} -m uvicorn main:app --port 8210`, cwd: "../api", url: `${API}/api/cities`, timeout: 120_000,
       env: {
-        DATABASE_URL: process.env.DATABASE_URL ?? "postgresql://localhost:5432/standpoint_e2e", SITE_URL: SITE, AUTH_URL: AUTH, TMDB_API_KEY: "",
+        DATABASE_URL: process.env.DATABASE_URL ?? "postgresql://localhost:5432/standpoint_e2e", SITE_URL: SITE, AUTH_URL: AUTH, TMDB_API_KEY: "", RESEND_API_KEY: "",
         RAZORPAY_KEY_ID: "rzp_test_local", RAZORPAY_KEY_SECRET: "local-key-secret", RAZORPAY_WEBHOOK_SECRET: "local-webhook-secret", RAZORPAY_API: `${PAY}/v1`, RAZORPAY_CHECKOUT: `${PAY}/checkout.js`,
       },
     },

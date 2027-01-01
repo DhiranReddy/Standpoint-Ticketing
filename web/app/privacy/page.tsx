@@ -22,7 +22,7 @@ export default async function Privacy({ searchParams }: PageProps<"/privacy">) {
 
           <h2 className={H2}>What Standpoint keeps</h2>
           <ul className={LIST}>
-            <li><strong>Your name and email</strong>, from when you sign in. Door staff see the name, and the payment box is filled in with both.</li>
+            <li><strong>Your name and email</strong>, from when you sign in. Door staff see the name, and the payment box is filled in with both, and emails about your bookings go to that address.</li>
             <li><strong>Your bookings</strong>: the show, seats, price, payment number, and when a ticket was used.</li>
             <li><strong>Your city</strong>, so it only has to ask once.</li>
             <li><strong>That you&apos;re signed in</strong>, for 30 days or until you sign out.</li>
@@ -38,6 +38,7 @@ export default async function Privacy({ searchParams }: PageProps<"/privacy">) {
             <li><strong><a href={auth.url} className={LINK}>The sign-in service</a></strong>, run by the same developer and shared with their other projects, keeps your name, email and a scrambled form of your password.</li>
             <li><strong>Google or GitHub</strong>, if you sign in with them.</li>
             <li><strong>Razorpay</strong>, if you press Pay. It gets your name and email, and what you type in its box. Payments here are tests, so use a test card and never a real one.</li>
+            <li><strong>Resend</strong>, which delivers an email when you book and when you cancel. It gets your address and what the email says: the show, seats, time and price, but no entry codes. There are no other emails.</li>
             <li><strong>YouTube</strong>, if you play a trailer. It loads only when you ask, from YouTube&apos;s address that sets fewer cookies.</li>
             <li><strong>Render</strong>, which runs the site in Singapore, and sees your internet address as any host does.</li>
             <li><strong>Neon</strong>, which keeps the database in Singapore.</li>

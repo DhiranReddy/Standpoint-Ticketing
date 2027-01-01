@@ -11,6 +11,7 @@ from datetime import timedelta
 import psycopg
 
 import line
+import mail
 from catalogue import IST
 
 HOLD = timedelta(minutes=5)
@@ -138,6 +139,7 @@ def settle(db, payment: dict) -> bool:
                 db.execute("UPDATE orders SET state = 'paid' WHERE id = %s", (order["id"],))
                 db.execute("INSERT INTO tickets (order_id, seat) SELECT %s, unnest(%s::text[])", (order["id"], order["seats"]))
                 line.leave(db, order["show_id"], order["user_id"])
+                mail.owe(db, order["id"], "paid")
             return False
         except Refused:
             pass
@@ -177,6 +179,7 @@ def cancel(db, user_id: int, order_id):
     db.execute("DELETE FROM show_seats WHERE order_id = %s", (order_id,))
     db.execute("UPDATE payments SET state = 'refund_due' WHERE order_id = %s AND state = 'kept'", (order_id,))
     db.execute("UPDATE orders SET state = 'refund_due' WHERE id = %s", (order_id,))
+    mail.owe(db, order_id, "cancelled")
 
 
 def forget(db, user_id: int):

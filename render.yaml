@@ -29,6 +29,8 @@ services:
       - { key: RAZORPAY_KEY_ID, sync: false }
       - { key: RAZORPAY_KEY_SECRET, sync: false }
       - { key: RAZORPAY_WEBHOOK_SECRET, sync: false }
+      # Without this no emails are sent. MAIL_FROM changes who they come from.
+      - { key: RESEND_API_KEY, sync: false }
 
   - type: web
     name: standpoint-tickets

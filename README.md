@@ -75,6 +75,7 @@ Standpoint is a seat-booking platform for Indian venues: cinemas, cricket and fo
 - Pay through Razorpay's test mode, then get a signed QR ticket for each seat that works once at the door
 - Cancel a booking up to two hours before the start for a full refund, and its seats go straight back on sale
 - Add a booking to your calendar
+- With a free Resend key: an email when you book and another if you cancel, with the seats and a link but never the entry codes
 - A ground is drawn again only when something in it changes, so a still picture costs a phone nothing
 - Seats other people take fold up while you watch
 - When a sale is busy, a waiting line in arrival order that shows your number
@@ -166,6 +167,20 @@ That is enough on your own machine. Once the site is online, also add a webhook 
 
 Live keys are refused.
 
+### Emails
+
+Without a key no emails are sent. To send one when a booking is paid and another when it's cancelled:
+
+1. In [Resend](https://resend.com), add a domain you own and the DNS records it asks for.
+2. Make an API key that can only send, and put it in `.env` with the address to send from:
+
+```
+RESEND_API_KEY=your_key
+MAIL_FROM=Standpoint <tickets@your-domain.com>
+```
+
+Only people whose address the auth service has checked get one, and only about bookings made after the key was added. An email never holds up a booking: it is written down with the sale and sent afterwards. If Resend can't take it, the API tries again every minute for 23 hours, and Resend makes sure a repeat isn't delivered twice. Entry codes stay on the site, so a forwarded email lets nobody in.
+
 ### Checking tickets
 
 The QR code is a link to `SITE_URL` (`http://localhost:3000` unless you set it). Door staff open it with any phone camera while signed in. To make someone door staff:
@@ -202,7 +217,7 @@ With Docker's database instead, make it with `docker compose exec db createdb -U
 
 1. Make a Neon project in Singapore, next to the site, and copy its connection string with connection pooling off: the API keeps its own pool.
 2. Fork this repository, then in Render choose New, then Blueprint, and pick your fork.
-3. Render asks for `DATABASE_URL`, which is that connection string, and four keys. The keys are optional: `TMDB_API_KEY` for real films, and the three `RAZORPAY_` ones for test payments. Without them the films are made up and nobody can pay.
+3. Render asks for `DATABASE_URL`, which is that connection string, and five keys. The keys are optional: `TMDB_API_KEY` for real films, the three `RAZORPAY_` ones for test payments, and `RESEND_API_KEY` for [emails](#emails). Without them the films are made up, nobody can pay and no emails go out. To send from your own domain, add `MAIL_FROM` too.
 4. Register your site's address with the auth service, as in [Signing in](#signing-in). Without that nobody can sign in.
 5. For payments, you can add a webhook in Razorpay's test mode to `https://<your site>/api/razorpay/webhook`, as in [Paying](#paying).
 

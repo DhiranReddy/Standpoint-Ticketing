@@ -138,3 +138,17 @@ CREATE TABLE IF NOT EXISTS line (
   PRIMARY KEY (show_id, user_id),
   UNIQUE (show_id, place)
 );
+
+-- ---- Emails ----
+-- Whether the auth service has checked that the address is theirs. Nobody else is written to.
+ALTER TABLE users ADD COLUMN IF NOT EXISTS email_proven boolean NOT NULL DEFAULT false;
+-- Written together with the sale or the cancellation, so an email is neither forgotten nor sent for something that didn't happen.
+CREATE TABLE IF NOT EXISTS emails (
+  order_id uuid NOT NULL REFERENCES orders,
+  kind text NOT NULL CHECK (kind IN ('paid', 'cancelled')),
+  created_at timestamptz NOT NULL DEFAULT now(),
+  -- Sent, or refused for good.
+  done_at timestamptz,
+  PRIMARY KEY (order_id, kind)
+);
+CREATE INDEX IF NOT EXISTS emails_waiting ON emails (created_at) WHERE done_at IS NULL;

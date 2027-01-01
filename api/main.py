@@ -14,7 +14,7 @@ from uuid import UUID
 
 import psycopg
 import segno
-from fastapi import Cookie, Depends, FastAPI, HTTPException, Request, Response
+from fastapi import BackgroundTasks, Cookie, Depends, FastAPI, HTTPException, Request, Response
 from fastapi.concurrency import contextmanager_in_threadpool
 from fastapi.encoders import jsonable_encoder
 from fastapi.responses import RedirectResponse
@@ -27,6 +27,7 @@ import booking
 import catalogue
 import films
 import line
+import mail
 import pay
 
 DATABASE_URL = os.environ.get("DATABASE_URL", "postgresql://standpoint:standpoint@localhost:5433/standpoint")
@@ -110,11 +111,45 @@ def find_payments():
             db.execute("UPDATE orders SET checked_at = now() WHERE id = %s", (o["id"],))
 
 
+mailing = Lock()
+
+
+def send_emails():
+    """Sends what's waiting, oldest first, and stops at the first one Resend can't take yet. The next minute tries again.
+
+    One at a time, so a rush of buyers can't use up the connections. The row stays locked meanwhile, in case another copy of the API is sending too.
+    """
+    if not mail.KEY or not mailing.acquire(blocking=False):
+        return
+    try:
+        while True:
+            with pool.connection() as db:
+                # Resend remembers what it sent for a day. A later try could send the same email twice.
+                o = db.execute(
+                    """SELECT m.kind, m.order_id, u.email, o.amount, o.seats, e.title, s.starts_at, v.name AS venue, v.area,
+                         ARRAY(SELECT coalesce(x.section, '') FROM unnest(o.seats) WITH ORDINALITY AS t(seat, n)
+                               LEFT JOIN seats x ON x.model = coalesce(s.model, v.model) AND x.seat = t.seat ORDER BY n) AS sections
+                       FROM emails m JOIN orders o ON o.id = m.order_id JOIN users u ON u.id = o.user_id JOIN shows s ON s.id = o.show_id
+                         JOIN venues v ON v.slug = s.venue JOIN events e ON e.slug = s.event
+                       WHERE m.done_at IS NULL AND m.created_at > now() - interval '23 hours' AND u.email_proven AND u.deleted_at IS NULL
+                         AND (m.kind = 'cancelled' OR o.state = 'paid')
+                       ORDER BY m.created_at LIMIT 1 FOR UPDATE OF m SKIP LOCKED""").fetchone()
+                if not o:
+                    return
+                mail.send(o | {"site": SITE_URL})
+                db.execute("UPDATE emails SET done_at = now() WHERE order_id = %s AND kind = %s", (o["order_id"], o["kind"]))
+    except mail.Later:
+        pass
+    finally:
+        mailing.release()
+
+
 def keep_paying_attention():
     while pay.KEY_ID:
         try:
             find_payments()
             send_refunds()
+            send_emails()
         except Exception:  # Whatever went wrong, the next round must still come.
             logging.getLogger("uvicorn.error").exception("Payments weren't checked")
         if films.stopping.wait(60):
@@ -512,13 +547,14 @@ def give_back(payment: str):
 
 
 @app.post("/api/orders/{order_id}/cancel")
-def cancel_booking(order_id: UUID, user: Member):
+def cancel_booking(order_id: UUID, user: Member, after: BackgroundTasks):
     try:
         with pool.connection() as db:
             own_order(db, user, order_id)
             booking.cancel(db, user["id"], order_id)
     except booking.Refused as e:
         raise HTTPException(409, str(e))
+    after.add_task(send_emails)
     # The booking is cancelled by now, whatever Razorpay says. send_refunds tries again later.
     with pool.connection() as db:
         owed = [p["id"] for p in db.execute("SELECT id FROM payments WHERE order_id = %s AND state = 'refund_due'", (order_id,))]
@@ -537,7 +573,7 @@ class Receipt(BaseModel):
 
 
 @app.post("/api/orders/{order_id}/confirm")
-def confirm_payment(order_id: UUID, receipt: Receipt, user: Member):
+def confirm_payment(order_id: UUID, receipt: Receipt, user: Member, after: BackgroundTasks):
     """The buyer's browser brings Razorpay's signed answer. The webhook does the same job, but can't reach a computer at home."""
     with pool.connection() as db:
         rz = own_order(db, user, order_id)["razorpay_order"]
@@ -550,6 +586,7 @@ def confirm_payment(order_id: UUID, receipt: Receipt, user: Member):
             raise HTTPException(400, "That payment is for something else.")
         if payment["status"] == "captured":
             take(payment)
+            after.add_task(send_emails)
     except pay.Unreachable:
         raise HTTPException(502, "Razorpay isn't answering.")
     with pool.connection() as db:
@@ -557,7 +594,7 @@ def confirm_payment(order_id: UUID, receipt: Receipt, user: Member):
 
 
 @app.post("/api/razorpay/webhook")
-def razorpay_webhook(request: Request, body: Annotated[bytes, Depends(raw_body)]):
+def razorpay_webhook(request: Request, body: Annotated[bytes, Depends(raw_body)], after: BackgroundTasks):
     """Razorpay says a payment was taken, even if the buyer has closed the page. An error here makes it send the same thing again."""
     if not pay.signed(body, request.headers.get("x-razorpay-signature", "")):
         raise HTTPException(400, "Bad signature.")
@@ -568,6 +605,7 @@ def razorpay_webhook(request: Request, body: Annotated[bytes, Depends(raw_body)]
         take(event["payload"]["payment"]["entity"])
     except pay.Unreachable:
         raise HTTPException(502, "The refund didn't go through yet.")
+    after.add_task(send_emails)
     return {"ok": True}
 
 
