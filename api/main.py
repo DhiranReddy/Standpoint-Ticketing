@@ -38,7 +38,8 @@ if SECURE and "TICKET_SECRET" not in os.environ:
     raise RuntimeError("Set TICKET_SECRET to a long random value, or anyone could print tickets")
 
 CONNECTIONS = 12
-pool = ConnectionPool(DATABASE_URL, open=False, min_size=1, max_size=CONNECTIONS, kwargs={"row_factory": dict_row})
+# Neon closes every connection when it sleeps, so each is checked before it is used.
+pool = ConnectionPool(DATABASE_URL, open=False, min_size=1, max_size=CONNECTIONS, check=ConnectionPool.check_connection, kwargs={"row_factory": dict_row})
 # A few connections stay free for sign-ins and payments, which take their own.
 turns = asyncio.Semaphore(CONNECTIONS - 4)
 filled: date | None = None

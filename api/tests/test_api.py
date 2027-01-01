@@ -2,6 +2,7 @@ import json
 from datetime import date, datetime, timedelta, timezone
 from urllib.parse import parse_qs, urlsplit
 
+import psycopg
 import pytest
 
 import auth
@@ -372,3 +373,10 @@ def test_which_seats_are_taken_never_changes_and_differs_by_show():
     assert one == [s for s in seats if booking.presold(7, s)] and one != two
     # The same list is in web/lib/presold.test.ts, because the site works it out too.
     assert " ".join(one) == json.loads((main.catalogue.HALLS.parent / "lib/presold.json").read_text())["7"]
+
+
+def test_a_database_that_went_to_sleep_costs_nobody_an_error(api):
+    """Neon closes every connection when it sleeps, and the pool must notice before a visitor does."""
+    with psycopg.connect(main.DATABASE_URL, autocommit=True) as other:
+        other.execute("SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = current_database() AND pid <> pg_backend_pid()")
+    assert api.get("/api/cities").status_code == 200
