@@ -27,11 +27,18 @@ test("from signing in to a ticket, and back again", async ({ page, request }) =>
   await expect.poll(taken).toEqual(expect.arrayContaining(seats));
   await page.getByRole("dialog").getByRole("button", { name: /^Pay ₹/ }).click();
 
+  // The tickets come out here, not back in the hall, and have their codes once the payment is confirmed.
+  await expect(page.getByRole("heading", { name: "You're booked" })).toBeVisible();
+  for (const seat of seats) await expect(page.getByAltText(`Entry code for seat ${seat}`)).toBeAttached();
+  await expect(page.getByRole("link", { name: "Google Calendar" })).toHaveAttribute("href", /^https:\/\/calendar\.google\.com\/.*dates=\d{8}T\d{6}Z/);
+  await expect(page.getByRole("region", { name: "Your seats" })).toHaveCount(0);
+  await page.getByRole("link", { name: "Done" }).click();
+
   await page.waitForURL("/tickets");
   for (const seat of seats) await expect(page.getByAltText(`Entry code for seat ${seat}`)).toBeVisible();
   const code = await page.getByAltText(`Entry code for seat ${seats[0]}`).getAttribute("src");
   expect((await page.request.get(code!)).headers()["content-type"]).toContain("image/svg");
-  const file = await page.request.get((await page.getByRole("link", { name: "Add to calendar" }).getAttribute("href"))!);
+  const file = await page.request.get((await page.getByRole("link", { name: "Apple Calendar" }).getAttribute("href"))!);
   expect(await file.text()).toContain(seats[0]);
   // Nobody else may have it.
   expect((await request.get(file.url())).status()).toBe(404);

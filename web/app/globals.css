@@ -51,3 +51,47 @@ a {
     radial-gradient(circle 8px at 100% 100%, #0000 96%, #000) 100% 100% / 51% 51% no-repeat;
   border-bottom: 2px dashed rgb(29 20 19 / 0.4);
 }
+
+/* The ticket machine. Steps, not a smooth slide: a printer feeds paper a line at a time. */
+.machine-slot .machine-ticket {
+  translate: 0 101%;
+}
+.machine-slot[data-stage="printing"] .machine-ticket {
+  /* As far as the seat number. The rest waits for the money. */
+  translate: 0 60%;
+  transition: translate 3.2s steps(16) calc(var(--nth) * 0.18s);
+}
+.machine-slot[data-stage="out"] .machine-ticket {
+  translate: 0 0;
+  animation: tear 0.45s calc(1.3s + var(--nth) * 0.18s) cubic-bezier(0.3, 1.6, 0.5, 1) both;
+  transition: translate 1.2s steps(22) calc(var(--nth) * 0.18s);
+}
+.machine-slot[data-stage="back"] .machine-ticket {
+  transition: translate 0.7s steps(12);
+}
+.machine-stamp {
+  mix-blend-mode: multiply;
+  rotate: -11deg;
+  animation: stamp 0.22s calc(1.95s + var(--nth) * 0.18s) cubic-bezier(0.5, 0, 0.9, 0.5) both;
+}
+@keyframes tear {
+  from {
+    transform: none;
+  }
+  to {
+    transform: translateY(-14px) rotate(-1.2deg);
+  }
+}
+@keyframes stamp {
+  from {
+    opacity: 0;
+    scale: 2.4;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .machine-slot .machine-ticket,
+  .machine-stamp {
+    animation: none !important;
+    transition: none !important;
+  }
+}

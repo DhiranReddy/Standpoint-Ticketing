@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { buildStadium, shadeFor, viewOf, type Stadium, type StadiumSeat, type StadiumView } from "@/lib/stadium";
 import { buildSeats, viewFrom, type Hall, type Seat, type View } from "@/lib/venue";
-import type { SeatStatus } from "@/lib/api";
+import type { Bought, SeatStatus } from "@/lib/api";
 import { openCheckout, type Receipt } from "@/lib/checkout";
 import { presold } from "@/lib/presold";
 import { place, together } from "@/lib/together";
@@ -14,6 +14,7 @@ import { PAPER } from "@/venues/cinema";
 import { SEAT_COLOURS, SEAT_PAPER } from "@/venues/stadiums";
 import SeatMap from "./seat-map";
 import StadiumMap from "./stadium-map";
+import TicketMachine, { type Outcome } from "./ticket-machine";
 
 const Hall3D = dynamic(() => import("./hall-3d"), {
   ssr: false,
@@ -38,6 +39,7 @@ export type Show = {
   when: string;
   venueLocal: string | null;
   lang: string;
+  model: string | null;
   back: string;
   city: string;
   presold: boolean;
@@ -209,6 +211,7 @@ function Picker({ house, show, status: opening, asked }: Props) {
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
   const [paid, setPaid] = useState<Receipt | null>(null);
+  const [outcome, setOutcome] = useState<Outcome | null>(null);
   const showMap = wantMap || !can3D;
 
   // Your number in the line, when there is one. Null means you may hold seats.
@@ -280,24 +283,38 @@ function Picker({ house, show, status: opening, asked }: Props) {
         // The hold ended: either it was paid for, or time ran out.
         const o = await fetch(`/api/orders/${had}`);
         if (!o.ok || holding.current !== had) return;
-        holding.current = undefined;
         const { state } = await o.json();
-        if (state === "paid" || state === "refund_due" || state === "refunded") return router.push("/tickets");
-        setNotice(paid ? "Razorpay hasn't confirmed your payment yet. Your tickets, or a refund, will show up under Tickets." : "Your five minutes ran out, so the seats are free again.");
-        setPaid(null);
+        // The first answer counts: a slower one from an earlier round finds the hold gone and stops.
+        const end = (how: Outcome) => {
+          if (holding.current === had) setOutcome(how);
+          holding.current = undefined;
+        };
+        if (holding.current !== had) return;
+        if (state === "paid") {
+          const all = await fetch("/api/orders");
+          const booked = all.ok && ((await all.json()) as Bought[]).find((x) => x.id === had);
+          // Not this time: the hold is still noted, so the next round asks again.
+          if (booked) end(booked);
+          return;
+        }
+        if (state === "refund_due" || state === "refunded") return end("refund");
+        if (paid) return end("unsure");
+        holding.current = undefined;
+        setNotice("Your five minutes ran out, so the seats are free again.");
       }
       holding.current = now.order?.id;
       setStatus(now);
     } catch {} // Offline: the next round will catch up.
-  }, [show.id, router, paid]);
+  }, [show.id, paid]);
   useEffect(() => {
+    if (outcome) return;
     const timer = setInterval(() => document.hidden || refresh(), paid ? 1500 : waiting ? POLL * 20 : POLL);
     document.addEventListener("visibilitychange", refresh);
     return () => {
       clearInterval(timer);
       document.removeEventListener("visibilitychange", refresh);
     };
-  }, [refresh, paid, waiting]);
+  }, [refresh, paid, waiting, outcome]);
 
   /** Runs one request at a time and says what went wrong. */
   const act = async (go: () => Promise<void>) => {
@@ -347,8 +364,9 @@ function Picker({ house, show, status: opening, asked }: Props) {
   const [covered, setCovered] = useState(0);
   useEffect(() => {
     const measure = () => {
-      const r = ticket.current!.getBoundingClientRect();
-      setCovered(window.innerWidth >= 768 ? window.innerWidth - r.left : 0);
+      // Gone once you've paid.
+      const r = ticket.current?.getBoundingClientRect();
+      if (r) setCovered(window.innerWidth >= 768 ? window.innerWidth - r.left : 0);
     };
     measure();
     window.addEventListener("resize", measure);
@@ -398,6 +416,11 @@ function Picker({ house, show, status: opening, asked }: Props) {
   ) : <p className="mt-2 text-xs">A demo with test payments: showtimes and prices are made up, and tickets won&apos;t get you in. The hall&apos;s shape, size and seats are our estimate, not this cinema&apos;s own plan.</p>;
 
   const tab = (on: boolean) => `min-h-11 border-b-2 text-base ${on ? "border-ivory text-white" : "border-transparent text-neutral-300 hover:text-white"}`;
+
+  // Paid: the hall has done its job, so the ticket machine takes its place.
+  if (paid || outcome) {
+    return <TicketMachine title={show.film} when={show.when} amount={total} seats={picked} outcome={outcome} place={{ venue: about.name, venue_local: show.venueLocal, lang: show.lang, model: show.model }} />;
+  }
 
   return (
     <div className="flex h-dvh flex-col overflow-hidden bg-black text-white md:block">
@@ -598,8 +621,6 @@ function Picker({ house, show, status: opening, asked }: Props) {
             <Notice beaten={beaten} text={notice} />
             {!order ? (
               <button type="button" disabled={busy || !!waiting} onClick={hold} className={PRIMARY}>{busy ? "One moment…" : waiting ? "Hold when it's your turn" : "Hold for 5 minutes"}</button>
-            ) : paid ? (
-              <p role="status" className="mt-3 text-lg leading-snug font-semibold">Payment sent. Waiting for Razorpay to confirm it…</p>
             ) : (
               <>
                 <div className="mt-3 flex items-end justify-between gap-3">

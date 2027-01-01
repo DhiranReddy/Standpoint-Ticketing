@@ -126,14 +126,15 @@ def send_emails():
             with pool.connection() as db:
                 # Resend remembers what it sent for a day. A later try could send the same email twice.
                 o = db.execute(
-                    """SELECT m.kind, m.order_id, u.email, o.amount, o.seats, e.title, s.starts_at, v.name AS venue, v.area,
+                    """SELECT m.kind, m.order_id, u.email, o.amount, o.seats, e.title, e.kind AS event, e.minutes, s.starts_at, v.name AS venue, v.area, v.city, c.name AS city_name,
+                         s.starts_at - %s AS cancel_until,
                          ARRAY(SELECT coalesce(x.section, '') FROM unnest(o.seats) WITH ORDINALITY AS t(seat, n)
                                LEFT JOIN seats x ON x.model = coalesce(s.model, v.model) AND x.seat = t.seat ORDER BY n) AS sections
                        FROM emails m JOIN orders o ON o.id = m.order_id JOIN users u ON u.id = o.user_id JOIN shows s ON s.id = o.show_id
-                         JOIN venues v ON v.slug = s.venue JOIN events e ON e.slug = s.event
+                         JOIN venues v ON v.slug = s.venue JOIN cities c ON c.slug = v.city JOIN events e ON e.slug = s.event
                        WHERE m.done_at IS NULL AND m.created_at > now() - interval '23 hours' AND u.email_proven AND u.deleted_at IS NULL
                          AND (m.kind = 'cancelled' OR o.state = 'paid')
-                       ORDER BY m.created_at LIMIT 1 FOR UPDATE OF m SKIP LOCKED""").fetchone()
+                       ORDER BY m.created_at LIMIT 1 FOR UPDATE OF m SKIP LOCKED""", (booking.CANCEL,)).fetchone()
                 if not o:
                     return
                 mail.send(o | {"site": SITE_URL})

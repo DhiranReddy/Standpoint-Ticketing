@@ -36,7 +36,7 @@ export default async function Privacy({ searchParams }: PageProps<"/privacy">) {
           <h2 className={H2}>Who else sees something</h2>
           <ul className={LIST}>
             <li><strong><a href={auth.url} className={LINK}>The sign-in service</a></strong>, run by the same developer and shared with their other projects, keeps your name, email and a scrambled form of your password.</li>
-            <li><strong>Google or GitHub</strong>, if you sign in with them.</li>
+            <li><strong>Google or GitHub</strong>, if you sign in with them. Google also gets the show, time and seats if you press Google Calendar.</li>
             <li><strong>Razorpay</strong>, if you press Pay. It gets your name and email, and what you type in its box. Payments here are tests, so use a test card and never a real one.</li>
             <li><strong>Resend</strong>, which delivers an email when you book and when you cancel. It gets your address and what the email says: the show, seats, time and price, but no entry codes. There are no other emails.</li>
             <li><strong>YouTube</strong>, if you play a trailer. It loads only when you ask, from YouTube&apos;s address that sets fewer cookies.</li>

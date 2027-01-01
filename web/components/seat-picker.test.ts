@@ -11,7 +11,7 @@ vi.mock("@/lib/stadium", { spy: true });
 test("the server sends a ground's title without building its seats", () => {
   const page = createElement(SeatPicker, {
     house: { stadium: Object.values(STADIUMS)[0], start: "2027-01-02T14:00:00Z" },
-    show: { id: 1, film: "Chennai v Mumbai", media: "", stills: [], trailer: null, about: "Cricket", when: "Saturday", venueLocal: null, lang: "ta", back: "/in/chennai", city: "Chennai", presold: true },
+    show: { id: 1, film: "Chennai v Mumbai", media: "", stills: [], trailer: null, about: "Cricket", when: "Saturday", venueLocal: null, lang: "ta", model: null, back: "/in/chennai", city: "Chennai", presold: true },
     status: { taken: [], order: null } as never,
     asked: [],
   });

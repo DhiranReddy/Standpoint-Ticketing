@@ -74,7 +74,8 @@ Standpoint is a seat-booking platform for Indian venues: cinemas, cricket and fo
 - Share a link to the seats you're looking at
 - Pay through Razorpay's test mode, then get a signed QR ticket for each seat that works once at the door
 - Cancel a booking up to two hours before the start for a full refund, and its seats go straight back on sale
-- Add a booking to your calendar
+- Once you've paid, a ticket machine prints your tickets, and their codes come out when the money is confirmed
+- Add a booking to Google Calendar or Apple Calendar
 - With a free Resend key: an email when you book and another if you cancel, with the seats and a link but never the entry codes
 - A ground is drawn again only when something in it changes, so a still picture costs a phone nothing
 - Seats other people take fold up while you watch

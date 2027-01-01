@@ -61,9 +61,19 @@ def test_paying_sends_the_seats_the_time_and_a_link_but_no_entry_code(api, later
     assert order["title"] in body["subject"]
     for text in (body["text"], body["html"]):
         assert "H11" in text and "H12" in text and "Gold" in text and "7:05 pm" in text and "₹560" in text
+        text = text.replace("&amp;", "&")
         assert f"{main.SITE_URL}/tickets" in text
+        assert "https://calendar.google.com/calendar/render" in text and "https://www.google.com/maps/search/" in text
+        assert "cancel until 5:05 pm" in text, "two hours before the start"
         for t in order["tickets"]:
             assert t["token"] not in text and t["token"].split(".")[1] not in text
+
+
+def test_a_booking_too_late_to_cancel_isnt_told_it_can_be(api, later, resend):
+    with main.pool.connection() as db:
+        db.execute("UPDATE shows SET starts_at = now() + interval '90 minutes' WHERE id = %s", (later,))
+    buy(api, later, proven(), "H11")
+    assert "cancel until" not in resend.sent[0]["body"]["text"] + resend.sent[0]["body"]["html"]
 
 
 def test_cancelling_sends_one_more(api, later, resend):

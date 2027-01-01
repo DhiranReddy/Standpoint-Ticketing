@@ -53,6 +53,7 @@ export default async function ShowPage({ params, searchParams }: PageProps<"/sho
         when: `${longDay(s.starts_at)}, ${clock(s.starts_at)}`,
         venueLocal: s.venue_local,
         lang: s.lang,
+        model: s.model,
         back,
         city: s.city_name,
         presold: s.presold,
