@@ -10,15 +10,23 @@ permissions: {}
 jobs:
   look:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
-      # A sleeping API takes a minute or two, so it gets five before this counts as down.
-      - name: The city page lists shows, which needs the site, the API and the database
+      # A sleeping API usually takes a minute or two, and Render has once taken over ten. The pages use copies, so they can't tell.
+      - name: The API and the database answer
         run: |
-          for try in $(seq 15); do
-            page=$(curl -sSL --max-time 60 https://tickets.dhiranreddy.cyou/in/bengaluru) || page=
-            if grep -q 'href="/show/' <<< "$page"; then echo "Up on try $try"; exit 0; fi
+          for try in $(seq 9); do
+            if curl -sS --max-time 60 https://tickets.dhiranreddy.cyou/api/cities/bengaluru | grep -q '"starts_at"'; then echo "Up on try $try"; exit 0; fi
             sleep 20
           done
-          echo "::error::The live site has shown no shows for five minutes"
+          echo "::error::Nobody can book: the API hasn't answered for several minutes"
           exit 1
+      # Each visit has Vercel fetch a new copy, so the next visitor sees today's films even if the API is asleep.
+      - name: Every city page lists shows
+        if: always()
+        run: |
+          for city in bengaluru chennai delhi hyderabad kochi kolkata mumbai; do
+            page=$(curl -sSL --max-time 60 "https://tickets.dhiranreddy.cyou/in/$city") || page=
+            grep -q 'href="/show/' <<< "$page" || { echo "::error::$city shows nothing"; bad=1; }
+          done
+          exit ${bad:-0}

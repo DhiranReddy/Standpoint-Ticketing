@@ -4,7 +4,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
-import type { Listed, Listings } from "@/lib/api";
+import type { Listed } from "@/lib/api";
 import { cinemas, narrow, split } from "@/lib/films";
 import { patient } from "@/lib/patient";
 import { clock, length, rupees } from "@/lib/when";
@@ -34,9 +34,9 @@ export default function FilmList({ films: first, total, city, day, language }: {
   useEffect(() => {
     if (!partial) return;
     let gone = false;
-    patient(() => fetch(`/api/cities/${city}?${new URLSearchParams({ kind: "movie", day })}`))
+    patient(() => fetch(`/in/${city}/films?${new URLSearchParams({ day })}`))
       .then((r) => (r.ok ? r.json() : Promise.reject()))
-      .then(({ events }: Listings) => {
+      .then((events: Listed[]) => {
         const all = language ? events.filter((f) => f.language === language) : events;
         kept.set(key, all);
         if (!gone) setGot({ key, films: all });

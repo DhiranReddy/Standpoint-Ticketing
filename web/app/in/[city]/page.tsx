@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { Suspense, type ComponentProps } from "react";
 import FilmList from "@/components/film-list";
 import Ground from "@/components/ground";
 import Tapped from "@/components/tapped";
@@ -30,15 +31,17 @@ export async function generateMetadata(props: PageProps<"/in/[city]">): Promise<
 
 export default async function InCity(props: PageProps<"/in/[city]">) {
   const { slug, kind, day, language, looking } = await asked(props);
-  const [{ city, kinds, days, day: open, events: all }, user] = await Promise.all([getListings(slug, kind, day), getUser()]);
+  const { city, kinds, days, day: open, events: all } = await getListings(slug, kind, day);
   // In the order the films come, so the city's own language leads.
   const languages = kind === "movie" ? Map.groupBy(all.filter((e) => e.language), (e) => e.language!) : new Map<string, Listed[]>();
   const events = language ? (languages.get(language) ?? []) : all;
   const link = (d?: string, l?: string) => `/in/${city.slug}?${new URLSearchParams({ kind: "movie", ...(d && { day: d }), ...(l && { language: l }) })}`;
 
+  const bar = { city, kind, here: kind === "movie" ? link(day, language) : `/in/${city.slug}?kind=${kind}` };
+
   return (
     <>
-      <TopBar user={user} city={city} kind={kind} here={kind === "movie" ? link(day, language) : `/in/${city.slug}?kind=${kind}`} />
+      <Suspense fallback={<TopBar user={undefined} {...bar} />}><Mine {...bar} /></Suspense>
       <main className="mx-auto max-w-6xl px-4 pt-4 pb-20 md:px-8 md:pt-8">
         <h1 className="sr-only">{KINDS[kind]} in {city.name}</h1>
         <nav aria-label="What to watch" className="flex gap-4 md:gap-8">
@@ -110,6 +113,11 @@ export default async function InCity(props: PageProps<"/in/[city]">) {
       <Foot />
     </>
   );
+}
+
+/** The bar with your name on it. The films don't wait for it. */
+async function Mine(bar: Omit<ComponentProps<typeof TopBar>, "user">) {
+  return <TopBar user={await getUser().catch(() => undefined)} {...bar} />;
 }
 
 function Match({ match }: { match: Listed }) {

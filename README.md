@@ -298,7 +298,7 @@ The site is on [Vercel](https://vercel.com), the API on [Render](https://render.
 5. Register your site's address with the auth service, as in [Signing in](#signing-in). Without that nobody can sign in.
 6. For payments, you can add a webhook in Razorpay's test mode to `https://<your site>/api/razorpay/webhook`, as in [Paying](#paying).
 
-Free plans have limits: the API sleeps after 15 quiet minutes and takes a minute or two to wake. Pages wait for it, then keep trying. [A check](.github/workflows/watch.yml) looks at the live site three times a day, and GitHub emails you if it finds no shows. Errors in people's browsers go to the site's log on Vercel, which the free plan keeps for an hour. Neon sleeps too, and wakes by itself.
+Free plans have limits: the API sleeps after 15 quiet minutes and takes a minute or two to wake. Films, matches and cities still open at once, because Vercel keeps a copy of them. Seats, signing in and paying need the API, so they wait for it. [A check](.github/workflows/watch.yml) looks at the API and every city three times a day, and GitHub emails you if either has nothing to show. Errors in people's browsers go to the site's log on Vercel, which the free plan keeps for an hour. Neon sleeps too, and wakes by itself.
 
 ## How a seat is never sold twice
 

@@ -15,7 +15,7 @@ export default async function Cities({ searchParams }: PageProps<"/cities">) {
       <main className="mx-auto max-w-6xl px-4 pt-6 pb-16 md:px-8 md:pt-12">
         <h1 className="text-4xl font-bold [font-stretch:80%] md:text-5xl">Where are you watching?</h1>
         <p className="mt-2 text-lg text-neutral-300">{mine ? `You're set to ${mine.name}. Pick another to change it.` : "We'll remember this. You can change it at the top of the page."}</p>
-        <form action="/api/city" method="post">
+        <form action={user ? "/api/city" : "/city"} method="post">
           {typeof kind === "string" && <input type="hidden" name="kind" value={kind} />}
           <ul className="mt-8 grid grid-cols-2 gap-4 md:grid-cols-4 md:gap-6">
             {cities.map((c, i) => (

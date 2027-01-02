@@ -2,6 +2,7 @@ import "server-only";
 import { cookies } from "next/headers";
 import { notFound, redirect } from "next/navigation";
 import { patient } from "./patient";
+import { upcoming } from "./upcoming";
 
 const API = process.env.API_URL ?? "http://localhost:8010";
 
@@ -37,24 +38,43 @@ const ask = async (path: string) => {
   return patient(() => fetch(`${API}/api${path}`, { cache: "no-store", headers: { cookie } }));
 };
 
-async function get<T>(path: string): Promise<T> {
-  const r = await ask(path);
+/** The same for everybody, so Vercel keeps a copy. An old one is shown while a new one is fetched, which also wakes the API. */
+const copy = (path: string) => patient(() => fetch(`${API}/api${path}`, { next: { revalidate: 60 } }));
+
+async function get<T>(path: string, from = ask): Promise<T> {
+  const r = await from(path);
   if (r.status === 404 || r.status === 422) notFound();
   if (!r.ok) throw new Error(`The API answered ${r.status} for ${path}`);
   return r.json();
 }
 
-export const getCities = () => get<City[]>("/cities");
-/** The city this person picked, once they have. */
-export const getCity = () => get<City | null>("/city");
-export const getShow = (id: string) => get<Show>(`/shows/${encodeURIComponent(id)}`);
+/** Named in api/main.py. */
+const SESSION = "standpoint_session";
+export const CITY = "standpoint_city";
+
+export const getCities = () => get<City[]>("/cities", copy);
+/** The city this person picked, once they have. Only an account needs the API to know. */
+export async function getCity(): Promise<City | null> {
+  const jar = await cookies();
+  if (jar.has(SESSION)) return get("/city");
+  const slug = jar.get(CITY)?.value;
+  return (slug && (await getCities()).find((c) => c.slug === slug)) || null;
+}
+export async function getShow(id: string): Promise<Show> {
+  const s = await get<Show>(`/shows/${encodeURIComponent(id)}`, copy);
+  return { ...s, started: Date.parse(s.starts_at) < Date.now() };
+}
 export const getSeats = (id: string) => get<SeatStatus>(`/shows/${encodeURIComponent(id)}/seats`);
 export const getOrders = () => get<Bought[]>("/orders");
 /** Where to sign in, and which of its projects we are. */
-export const getAuth = () => get<{ url: string; project: string }>("/auth");
-export const getUser = () => get<User | null>("/me");
-export const getListings = (city: string, kind: Kind, day?: string) =>
-  get<Listings>(`/cities/${encodeURIComponent(city)}?${new URLSearchParams({ kind, ...(day && { day }) })}`);
+export const getAuth = () => get<{ url: string; project: string }>("/auth", copy);
+export const getUser = async () => ((await cookies()).has(SESSION) ? get<User | null>("/me") : null);
+export async function getListings(city: string, kind: Kind, day?: string): Promise<Listings> {
+  const l = upcoming(await get<Listings>(`/cities/${encodeURIComponent(city)}?${new URLSearchParams({ kind, ...(day && { day }) })}`, copy), Date.now());
+  // An old copy may open on a day that's over.
+  const later = !l.events.length && l.day && l.days.find((d) => d > l.day!);
+  return later ? getListings(city, kind, later) : l;
+}
 
 /** Null when the person looking isn't door staff. */
 export async function getAtDoor(code: string): Promise<AtDoor | null> {
