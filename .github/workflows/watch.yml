@@ -1,8 +1,11 @@
-# GitHub emails you when a run fails. Three times a day, so the free API can still sleep in between.
+# GitHub emails you when a run fails. Three times a day, at 9:17 AM, 2:47 PM and 7:47 PM in India: a Worker keeps the
+# API awake from 9 to 9 (keepalive/ in the ai-travel-planner-app repo), and a check outside those hours would use up
+# more of Render's 750 free hours.
 name: Site is up
 on:
   schedule:
-    - cron: "17 3,9,15 * * *"
+    - cron: "47 3 * * *"
+    - cron: "17 9,14 * * *"
   workflow_dispatch:
 
 permissions: {}
